@@ -35,8 +35,9 @@ and counts streams. Every screen in the house just opens a web page, with nothin
 - **Simple view** with fewer buttons and bigger text, adjustable text size, full keyboard control and an installable app.
 
 **Finding something to watch**
-- **TV guide** 26 hours across, with favourites, quality badges, New and Live tags, and a **guide with video**
-  that keeps the channel playing while you browse.
+- **TV guide** for a day ahead (as far as your provider's guide goes), with favourites, quality badges taken from
+  channel names (HD, 4K…), New and Live tags where the provider marks them, and a **guide with video** that keeps
+  the channel playing while you browse.
 - **Home**: what's on now on your channels, favourites, tonight, recordings and reminders.
 - **Search** over channel names and what's on, plus **Find a show** across the whole guide.
 - **Home city** (your locals first), favourites, your own lists, hidden channels, and categories in a smart order.

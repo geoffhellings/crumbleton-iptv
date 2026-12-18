@@ -45,7 +45,7 @@ Customize hides and orders the sections, and you can choose to start on Home.
 
 ![Home](screenshots/home.png)
 
-**TV guide** (G): 26 hours across, for any category, with favourites, quality badges and New / Live tags. Point at a show
+**TV guide** (G): from an hour ago to a day ahead (filled as far as your provider's guide goes), for any category, with favourites, quality badges from the channel names and New / Live tags where the provider marks them. Point at a show
 for its details; click it to watch, record, record every episode or set a reminder.
 
 ![The TV guide grid](screenshots/guide.png)
