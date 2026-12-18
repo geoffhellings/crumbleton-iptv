@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CRUMBELTON</title>
+<link rel="icon" type="image/svg+xml" href="/icons/icon.svg?v=20">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=20">
+<link rel="apple-touch-icon" href="/icons/icon-180.png?v=20">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#080a0e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CRUMBELTON">
+<link rel="stylesheet" href="/vendor/fonts/fonts.css">
+<!-- Player libraries, served by the proxy only (vendor/, see vendor/README.md) -->
+<script src="/vendor/hls-1.7.5.min.js"></script>
+<script src="/vendor/mpegts-1.8.2.js"></script>
+<link rel="stylesheet" href="/player/player.css">
+</head>
+<body class="booting">
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><symbol id="i-restart" viewBox="0 0 24 24"><path d="M6 5v14M18 6.5 9.5 12l8.5 5.5z"/></symbol><symbol id="i-guide" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11M15 9v11"/></symbol><symbol id="i-text" viewBox="0 0 24 24"><path d="M4 18 9 6l5 12M5.8 14h6.4M15 18l3-7.5 3 7.5M15.9 16h4.2"/></symbol><symbol id="i-keys" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7.5 14h9"/></symbol><symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol><symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="i-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol><symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol><symbol id="i-last" viewBox="0 0 24 24"><path d="M7 4 3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/></symbol><symbol id="i-starf" viewBox="0 0 24 24"><path fill="currentColor" d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/></symbol><symbol id="i-vol" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></symbol><symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 5 6M21 9l-5 6"/></symbol><symbol id="i-pip" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1" fill="currentColor" stroke="none"/></symbol><symbol id="i-twoch" viewBox="0 0 24 24"><path d="M15 8.5V5.5A1.5 1.5 0 0 0 13.5 4h-10A1.5 1.5 0 0 0 2 5.5v7A1.5 1.5 0 0 0 3.5 14H8"/><rect x="9" y="9.5" width="13" height="9.5" rx="1.5"/><path d="M13 21.5h5"/></symbol><symbol id="i-layout" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M9 4v16M9 13h13"/></symbol><symbol id="i-v-browse" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 4v16M12 4v16M12 12h10"/></symbol><symbol id="i-v-watch" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 4v16M6 15.5h16"/></symbol><symbol id="i-v-theater" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 10.5V8h2.5M15.5 8H18v2.5M18 13.5V16h-2.5M8.5 16H6v-2.5"/></symbol><symbol id="i-two" viewBox="0 0 24 24"><rect x="2" y="5" width="9" height="14" rx="1.5"/><rect x="13" y="5" width="9" height="14" rx="1.5"/></symbol><symbol id="i-theater" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="m7 9.5-2.5 2.5L7 14.5M17 9.5l2.5 2.5-2.5 2.5"/></symbol><symbol id="i-fs" viewBox="0 0 24 24"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/></symbol><symbol id="i-fsx" viewBox="0 0 24 24"><path d="M8 3v5H3M21 8h-5V3M16 21v-5h5M3 16h5v5"/></symbol><symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol><symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 3l9 8M5.5 9v12h4.5v-6h4v6h4.5V9"/></symbol><symbol id="i-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/><path d="M8 8a5.7 5.7 0 0 0 0 8M16 8a5.7 5.7 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></symbol><symbol id="i-recent" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></symbol><symbol id="i-all" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z" fill="currentColor"/></symbol><symbol id="i-simple" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 10h10M7 14h6"/></symbol><symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol><symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol><symbol id="i-hide" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="i-signal" viewBox="0 0 24 24"><path d="M4 20v-3M9 20v-7M14 20V9M19 20V4"/></symbol><symbol id="i-antenna" viewBox="0 0 24 24"><path d="M5 6a9.5 9.5 0 0 1 14 0M8 9a5 5 0 0 1 8 0"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 13.5 8 21M12 13.5l4 7.5M9.2 18h5.6"/></symbol><symbol id="i-sports" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m12 7.5 4.3 3.1-1.6 5H9.3l-1.6-5z"/><path d="M12 3v4.5M21 10l-4.7.6M17.5 19.5l-2.8-3.9M6.5 19.5l2.8-3.9M3 10l4.7.6"/></symbol><symbol id="i-news" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8.5h10M7 12h10M7 15.5h6"/></symbol><symbol id="i-kids" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14a4 4 0 0 0 7 0"/><circle cx="9" cy="10" r="1" fill="currentColor"/><circle cx="15" cy="10" r="1" fill="currentColor"/></symbol><symbol id="i-movies" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7.5 4v16M16.5 4v16M3 9h4.5M3 15h4.5M16.5 9H21M16.5 15H21"/></symbol><symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol><symbol id="i-radio" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="m7 8 10-5"/><circle cx="15.5" cy="14" r="2.5"/><path d="M6.5 12h4M6.5 16h4"/></symbol><symbol id="i-local" viewBox="0 0 24 24"><path d="M5 6a9.5 9.5 0 0 1 14 0M8 9a5 5 0 0 1 8 0"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 13.5 8 21M12 13.5l4 7.5M9.2 18h5.6"/></symbol><symbol id="i-tv" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="13" rx="2"/><path d="M8.5 21h7"/></symbol><symbol id="i-adult" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="13" rx="2"/><path d="M8.5 21h7"/></symbol><symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"/></symbol><symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5.5v13M15.5 5.5v13" stroke-width="3.2"/></symbol><symbol id="i-back10" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 3.8v4.4h4.4"/><text x="12.3" y="15.6" text-anchor="middle" font-size="7.6" font-weight="700" font-family="DM Sans, sans-serif" fill="currentColor" stroke="none">10</text></symbol><symbol id="i-fwd10" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 3.8v4.4h-4.4"/><text x="11.7" y="15.6" text-anchor="middle" font-size="7.6" font-weight="700" font-family="DM Sans, sans-serif" fill="currentColor" stroke="none">10</text></symbol><symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 16v5"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 21h4"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 5.5v1M4 11.5v1M4 17.5v1" stroke-width="2.4"/></symbol><symbol id="i-listadd" viewBox="0 0 24 24"><path d="M4 6h12M4 12h12M4 18h7M18 14v7M14.5 17.5h7"/></symbol><symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7c2 0 3.8.7 5.3 1.7M22 12s-3.6 7-10 7c-2 0-3.8-.7-5.3-1.7"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m3 3 18 18"/></symbol><symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="i-cc" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10.5 10.2a2.2 2.2 0 1 0 0 3.6M16.5 10.2a2.2 2.2 0 1 0 0 3.6"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/></symbol><symbol id="i-airplay" viewBox="0 0 24 24"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><path d="m12 15 5 6H7z"/></symbol><symbol id="i-cast" viewBox="0 0 24 24"><path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M2 12a9 9 0 0 1 8 8M2 16a5 5 0 0 1 4 4"/><path d="M2 20h.01" stroke-width="3"/></symbol><symbol id="i-event" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol></svg>
+
+<!-- WHO'S WATCHING (viewing profiles) -->
+<div id="who-screen" hidden>
+  <div class="login-bg"></div>
+  <div class="who-card">
+    <div class="login-logo"><img class="logo-mark" src="/icons/mark.svg?v=20" alt="">CRUMBE<span>LTON</span></div>
+    <h1 class="who-h">Who’s watching?</h1>
+    <div class="who-list" id="who-list"></div>
+    <form class="who-pin" id="who-pin" hidden data-submit="prevent:submitWhoPin()">
+      <label for="who-pin-in" id="who-pin-lbl">PIN</label>
+      <input id="who-pin-in" type="password" inputmode="numeric" autocomplete="off" maxlength="20">
+      <button class="primary" type="submit">Open</button>
+    </form>
+    <p class="who-err" id="who-err" role="alert"></p>
+    <button class="who-back" id="who-back" type="button" hidden data-click="hideWho()">Back</button>
+  </div>
+</div>
+
+<!-- Later today (outside the info panel: hiding that panel would hide it too) -->
+<div class="list-pop" id="list-pop" role="dialog" aria-label="Your lists"></div>
+<div class="today-pop" id="today-pop" role="dialog" aria-label="Later today"></div>
+<div class="ch-menu" id="ch-menu" role="menu" aria-label="Channel"></div>
+<div class="bell-pop" id="bell-pop" role="dialog" aria-label="Reminders and recordings"></div>
+
+<!-- SETTINGS (also where a first visit adds the TV login). Opens from the account menu; a normal start goes
+     Who's watching? → straight to TV with this screen's last saved login (autoStart). -->
+<div id="login-screen" class="set-page">
+  <div class="login-bg"></div>
+  <div class="set-wrap">
+    <div class="set-bar" id="set-bar">
+      <header class="set-top">
+        <div class="login-logo"><img class="logo-mark" src="/icons/mark.svg?v=20" alt="">CRUMBE<span>LTON</span></div>
+        <h1 class="set-h">Settings</h1>
+        <div class="set-status" id="set-status"></div>
+        <button class="set-back primary" id="set-back" hidden data-click="closeSettings()">Back to TV</button>
+      </header>
+    </div>
+
+    <div class="set-cols">
+    <nav class="set-nav set-side" id="set-nav" aria-label="Settings sections">
+      <div class="set-grp">Personal</div>
+      <button data-sec="people" data-click="settingsGo('people')">Profiles</button>
+      <button data-sec="screen" data-click="settingsGo('screen')">Appearance</button>
+      <button data-sec="mine" class="simple-hide" data-click="settingsGo('mine')">My channels</button>
+      <button data-sec="playback" data-click="settingsGo('playback')">Playback</button>
+      <button data-sec="keys" class="simple-hide" data-click="settingsGo('keys')">Keyboard shortcuts</button>
+      <div class="set-grp">DVR</div>
+      <button data-sec="rec" data-click="settingsGo('rec')">Recordings</button>
+      <button data-sec="storage" class="simple-hide" data-click="settingsGo('storage')">Storage</button>
+      <div class="set-grp">System</div>
+      <button data-sec="tv" class="set-nav-tv" data-click="settingsGo('tv')">TV service</button>
+      <button data-sec="streams" data-click="settingsGo('streams')">Streams</button>
+      <button data-sec="admin" class="admin-only" data-click="settingsGo('admin')">Administration</button>
+      <button data-sec="plex" class="manage-only" data-click="settingsGo('plex')">Plex tuner</button>
+      <button data-sec="health" data-click="settingsGo('health')">Diagnostics</button>
+    </nav>
+    <div class="set-main" id="set-main">
+    <section class="set-sec" id="set-people" hidden>
+      <div class="set-head"><h2>Profiles</h2><span class="scope" data-scope="all">All users</span><p>Each person has their own favourites, recent channels, reminders, categories and recordings.</p></div>
+      <div class="set-body" id="set-people-body"></div>
+      <div class="set-body set-lines set-signout">
+        <button class="set-line" id="set-lock" hidden data-click="lockBrowser()"><span><span id="set-lock-lbl">Lock this browser</span> <span class="scope" data-scope="pc">This computer</span></span><span class="set-val" id="set-lock-val">asks for the PIN again</span></button>
+      </div>
+    </section>
+
+    <section class="set-sec" id="set-tv">
+      <div class="set-head"><h2>TV service</h2><span class="scope" data-scope="all">All users</span><p>The login for your IPTV provider. Everyone watches through it; the streams allowed are shared across every screen.</p></div>
+      <div class="set-body">
+        <div class="login-error" id="login-error">Unable to connect. Check your credentials and server URL.</div>
+        <div class="profiles-section" id="profiles-section" style="display:none">
+          <div class="profiles-list" id="profiles-list"></div>
+        </div>
+        <p class="set-p" id="tv-none" hidden></p>
+        <details class="set-add" id="add-login">
+          <summary>Add a login</summary>
+          <div class="login-tabs">
+            <div class="login-tab active" data-click="switchTab('xtream')">Xtream Codes</div>
+            <div class="login-tab" data-click="switchTab('m3u')">M3U URL</div>
+          </div>
+          <!-- autocomplete values stop Chrome filling in unrelated saved logins -->
+          <form id="tab-xtream" class="tab-panel active" autocomplete="off" data-submit="prevent:handleConnect()">
+            <div class="field-group">
+              <label class="field-label" for="server-url">Server URL</label>
+              <input class="field-input" id="server-url" name="xt-server" type="text" placeholder="http://provider.com:8080" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="username">Username</label>
+              <input class="field-input" id="username" name="xt-user" type="text" placeholder="your_username" autocomplete="off" data-lpignore="true" spellcheck="false">
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="password">Password</label>
+              <input class="field-input" id="password" name="xt-pass" type="password" placeholder="your_password" autocomplete="new-password" data-lpignore="true">
+            </div>
+            <div class="save-creds-row">
+              <input type="checkbox" class="save-creds-check" id="save-creds" data-change="toggleSaveName()">
+              <label class="save-creds-label" for="save-creds">Save this login for every screen</label>
+            </div>
+            <input class="profile-name-input" id="profile-name" type="text" placeholder="Name (e.g. My Provider)" autocomplete="off">
+            <div class="streams-row" title="How many channels your plan lets you watch at the same time (0 = no limit). Change it later with ✎ on the saved login.">
+              Streams allowed <input type="number" id="max-streams" min="0" max="20" value="1"> <small>0 = no limit</small>
+            </div>
+            <button type="submit" style="display:none"></button>
+          </form>
+          <form id="tab-m3u" class="tab-panel" autocomplete="off" data-submit="prevent:handleConnect()">
+            <div class="field-group">
+              <label class="field-label" for="m3u-url">M3U Playlist URL</label>
+              <input class="field-input" id="m3u-url" type="text" placeholder="http://provider.com/playlist.m3u" autocomplete="off" spellcheck="false" data-input="m3uUrlTyped()">
+            </div>
+            <div class="field-group m3u-file-row">
+              <span class="field-label">Or upload a playlist file</span>
+              <label class="m3u-file-btn" for="m3u-file">Choose a file…</label>
+              <input id="m3u-file" class="m3u-file-input" type="file" accept=".m3u,.m3u8,audio/x-mpegurl,audio/mpegurl,application/x-mpegurl,text/plain" data-change="m3uFilePicked(this)">
+              <span class="m3u-file-name" id="m3u-file-name"></span>
+            </div>
+            <p class="set-hint">Paste a direct M3U/M3U8 playlist URL, or upload the file your provider gave you (32 MB at most; it is kept on the proxy, encrypted, and saved as a login for every screen). An uploaded file doesn’t update itself: upload it again with ✎ when the provider changes channels. The TV guide needs an Xtream Codes login or a guide link in the playlist.</p>
+            <div class="save-creds-row">
+              <input type="checkbox" class="save-creds-check" id="save-creds-m3u" data-change="toggleSaveNameM3U()">
+              <label class="save-creds-label" for="save-creds-m3u">Save this login for every screen</label>
+            </div>
+            <input class="profile-name-input" id="profile-name-m3u" type="text" placeholder="Name (e.g. My Playlist)" autocomplete="off">
+            <div class="streams-row" title="How many channels your plan lets you watch at the same time (0 = no limit).">
+              Streams allowed <input type="number" id="max-streams-m3u" min="0" max="20" value="1"> <small>0 = no limit</small>
+            </div>
+            <button type="submit" style="display:none"></button>
+          </form>
+          <button class="btn-connect" id="connect-btn" data-click="handleConnect()">Connect</button>
+        </details>
+        <button class="set-btn" id="set-disconnect" hidden data-click="logout()">Disconnect this screen</button>
+      </div>
+    </section>
+
+    <section class="set-sec" id="set-rec">
+      <div class="set-head"><h2>Recordings</h2><span class="scope" data-scope="me">Your profile</span><p>Recorded on the server, so screens can be off. Each recording uses one of the streams while it runs.</p></div>
+      <div class="set-body" id="set-rec-body"></div>
+    </section>
+
+    <section class="set-sec" id="set-admin" hidden>
+      <div class="set-head"><h2>Administration</h2><span class="scope" data-scope="all">All users</span><p>See what's playing on every screen, and stop a stream to free its slot.</p></div>
+      <div class="set-body set-btns">
+        <div class="rem-list set-watch" id="set-watch" hidden></div>
+        <p class="set-hint" id="set-sound" hidden></p>
+        <button class="set-btn" id="watching-btn" style="display:none" data-click="openWatching()" title="The same list in a window">Who's watching</button>
+        <button class="set-btn" id="admin-btn" style="display:none" data-click="openAdminUnlock()" title="Enter the admin PIN">Unlock with the admin PIN</button>
+      </div>
+    </section>
+
+    <section class="set-sec" id="set-plex" hidden>
+      <div class="set-head"><h2>Plex tuner</h2><span class="scope" data-scope="all">All users</span><p>Show your channels in Plex's Live TV, as if CRUMBELTON were an HDHomeRun. Plex streams use the same stream slots as every screen.</p></div>
+      <div class="set-body" id="set-plex-body"></div>
+    </section>
+
+    <section class="set-sec simple-hide" id="set-mine">
+      <div class="set-head"><h2>My channels</h2><span class="scope" data-scope="me">Your profile</span><p>Your own lists and the channels you hid, kept for your profile on every screen.</p></div>
+      <div class="set-body" id="set-mine-body"></div>
+    </section>
+
+    <section class="set-sec" id="set-health">
+      <div class="set-head"><h2>Diagnostics</h2><span class="scope" data-scope="all">All users</span><p><b>Channel health.</b> How channels have played in this household, from normal viewing only. It decides which copy of a channel plays first.</p></div>
+      <div class="set-body" id="set-health-body"></div>
+    </section>
+
+    <section class="set-sec" id="set-screen">
+      <div class="set-head"><h2>Appearance</h2><p>How big things are, and how many buttons you see.</p></div>
+      <div class="set-body set-lines">
+        <div class="set-line acct-size"><span>Text size <span class="scope" data-scope="pc">This computer</span></span><span class="ts-btns" role="group" aria-label="Text size"><button data-size="smaller" data-click="stop:setTextSize(this.dataset.size)" title="Smaller text" style="font-size:11px">A</button><button data-size="auto" data-click="stop:setTextSize(this.dataset.size)" title="Normal text" style="font-size:13px">A</button><button data-size="larger" data-click="stop:setTextSize(this.dataset.size)" title="Larger text" style="font-size:16px">A</button><button data-size="largest" data-click="stop:setTextSize(this.dataset.size)" title="Largest text" style="font-size:19px">A</button></span></div>
+        <button class="set-line" data-click="toggleSimple()"><span>Simple view <span class="scope" data-scope="me">Your profile</span> <small class="set-hint-in">fewer buttons and plainer words</small></span><span class="set-val sw-wrap"><span id="set-simple-val">Off</span><i class="sw" aria-hidden="true"></i></span></button>
+      </div>
+    </section>
+
+    <section class="set-sec" id="set-playback">
+      <div class="set-head"><h2>Playback</h2><span class="scope" data-scope="pc">This computer</span><p>How channels start and how the screen is laid out. Kept on this computer.</p></div>
+      <div class="set-body set-lines">
+        <label class="set-line"><span>Buffer size <small class="set-hint-in">seconds loaded before a channel starts: bigger means fewer pauses, a slower start and further behind live</small></span>
+          <select id="set-buf" data-change="setBufferMode(this.value)"><option value="low">Low · 2 s, quick start</option><option value="normal">Normal · 6 s</option><option value="high">High · 12 s</option><option value="max">Max · 25 s, slow start</option></select></label>
+        <div class="set-line"><span>Layout <small class="set-hint-in">also in the player’s Layout button (V)</small></span><span class="set-seg" role="group" aria-label="Layout">
+          <button data-mode="browse" data-click="pickViewMode('browse')">Browse</button><button data-mode="watch" data-click="pickViewMode('watch')">Watch</button><button data-mode="theater" data-click="pickViewMode('theater')">Theater</button></span></div>
+        <button class="set-line" data-click="toggleGuideViewPref()"><span>Guide opens with video <small class="set-hint-in">the channel keeps playing above the guide</small></span><span class="set-val sw-wrap"><span id="set-gv-val">On</span><i class="sw" aria-hidden="true"></i></span></button>
+        <button class="set-line simple-hide" data-click="toggleChNums()"><span>Channel numbers <small class="set-hint-in">the provider’s numbers beside each channel</small></span><span class="set-val sw-wrap"><span id="set-nums-val">Off</span><i class="sw" aria-hidden="true"></i></span></button>
+      </div>
+    </section>
+
+    <section class="set-sec simple-hide" id="set-keys">
+      <div class="set-head"><h2>Keyboard shortcuts</h2><p>Keys that work while you watch (not while typing in a box). Press ? any time for this list.</p></div>
+      <div class="set-body" id="set-keys-body"></div>
+    </section>
+
+    <section class="set-sec simple-hide" id="set-storage">
+      <div class="set-head"><h2>Storage</h2><span class="scope" data-scope="all">All users</span><p>Recordings are kept on the server’s disk. An admin can set a limit; the oldest are deleted to stay under it.</p></div>
+      <div class="set-body" id="set-storage-body"></div>
+    </section>
+
+    <section class="set-sec" id="set-streams">
+      <div class="set-head"><h2>Streams</h2><span class="scope" data-scope="all">All users</span><p>How many channels the TV service lets you watch at the same time, counted across every screen, recording and Plex.</p></div>
+      <div class="set-body" id="set-streams-body"></div>
+    </section>
+    </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- LOADING -->
+<div id="loading-overlay" style="display:none">
+  <div class="loading-logo"><img class="logo-mark" src="/icons/mark.svg?v=20" alt="">CRUMBE<span>LTON</span></div>
+  <div class="loading-bar-track">
+    <div class="loading-bar-fill" id="load-bar" style="width:0%"></div>
+  </div>
+  <div class="loading-msg" id="load-msg">Connecting...</div>
+</div>
+
+<!-- APP -->
+<div id="app">
+  <!-- TOPBAR: logo · search · Guide · account -->
+  <div class="topbar">
+    <div class="topbar-left">
+      <button class="topbar-logo" data-click="goHome()" title="Home: your own channels, guide and menus closed"><img class="logo-mark" src="/icons/mark.svg?v=20" alt="">CRUMBE<span>LTON</span></button>
+      <nav class="topnav" aria-label="Main">
+        <button class="nav-item home-btn" id="home-btn" data-nav="home" data-click="toggleHome()" title="Home: what's on, your channels, recordings and reminders (O)" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span class="lbl">Home</span></button>
+        <button class="nav-item" id="live-btn" data-nav="live" data-click="showLiveTv()" title="Live TV: the channel list and the player"><svg class="ic" aria-hidden="true"><use href="#i-tv"/></svg><span class="lbl">Live TV</span></button>
+        <button class="nav-item guide-btn" id="guide-btn" data-nav="guide" data-click="toggleGuide()" title="TV guide: open or close (G)" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-guide"/></svg><span class="lbl">TV Guide</span></button>
+        <button class="nav-item simple-hide" id="recs-btn" data-nav="recs" data-click="navRecordings()" title="Recordings: recorded, recording now and coming up"><svg class="ic" aria-hidden="true"><use href="#i-rec"/></svg><span class="lbl">Recordings</span></button>
+      </nav>
+    </div>
+    <div class="top-now" id="top-now" title="Now playing"></div>
+    <div class="topbar-right">
+      <button class="bell-btn simple-hide" id="bell-btn" data-click="stop:toggleBell()" aria-haspopup="dialog" aria-expanded="false" title="Reminders and recordings: what's coming up"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><span class="bell-n" id="bell-n" hidden></span><span class="bell-rec" id="bell-rec" hidden></span><span class="sr-only" id="bell-sr"></span></button>
+      <span class="top-clock" data-clock title="The time now"></span>
+      <div class="acct" id="acct">
+        <button class="acct-btn" id="acct-btn" data-click="toggleAcctMenu()" aria-haspopup="menu" aria-expanded="false"
+                title="Account, streams and settings">
+          <span class="pp-av sm acct-av" id="acct-av" hidden aria-hidden="true"></span>
+          <span class="status-dot"></span>
+          <span class="acct-name" id="status-server">Connected</span>
+          <span class="acct-streams simple-hide" id="streams-pill" title="Streams in use / allowed on this account, across every screen">–</span>
+          <svg class="ic sm" aria-hidden="true"><use href="#i-down"/></svg>
+        </button>
+        <div class="acct-menu" id="acct-menu" role="menu">
+          <div class="acct-head">
+            <div class="acct-person" id="acct-person" hidden></div>
+            <div class="acct-title simple-hide" id="acct-title">—</div>
+            <div class="acct-sub"><span class="acct-host-wrap"><span id="acct-host"></span> · </span><span id="channel-count-top">0 channels</span></div>
+          </div>
+          <button role="menuitem" id="who-btn" style="display:none" data-click="acctDo(showWho)"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><span>Switch profile</span></button>
+          <button role="menuitem" id="kid-btn" style="display:none" data-click="acctDo(kidButton)"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><span>Show all channels…</span></button>
+          <div id="acct-tv" hidden></div>
+          <div class="acct-sep"></div>
+          <div class="acct-grp" role="presentation">Your viewing</div>
+          <button role="menuitem" data-click="acctDo(openReminders)"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><span>Reminders</span><span class="acct-val" id="acct-remind-val"></span></button>
+          <button role="menuitem" data-click="acctDo(openRecordings)"><svg class="ic" aria-hidden="true"><use href="#i-rec"/></svg><span>Recordings</span><span class="acct-val" id="acct-rec-val"></span></button>
+          <button role="menuitem" class="simple-hide" data-click="acctDo(openCleanup)"><svg class="ic" aria-hidden="true"><use href="#i-sliders"/></svg><span>Choose categories</span></button>
+          <div class="acct-sep"></div>
+          <div class="acct-grp" role="presentation">Display</div>
+          <div class="acct-size" title="Make everything bigger or smaller on this screen"><svg class="ic" aria-hidden="true"><use href="#i-text"/></svg><span>Text size</span><span class="ts-btns" role="group" aria-label="Text size"><button data-size="smaller" data-click="stop:setTextSize(this.dataset.size)" title="Smaller text" style="font-size:11px">A</button><button data-size="auto" data-click="stop:setTextSize(this.dataset.size)" title="Normal text" style="font-size:13px">A</button><button data-size="larger" data-click="stop:setTextSize(this.dataset.size)" title="Larger text" style="font-size:16px">A</button><button data-size="largest" data-click="stop:setTextSize(this.dataset.size)" title="Largest text" style="font-size:19px">A</button></span></div>
+          <button role="menuitem" data-click="stop:toggleSimple()" title="Simple view: fewer buttons and plainer words. Off: every button and setting."><svg class="ic" aria-hidden="true"><use href="#i-simple"/></svg><span>Simple view</span><span class="acct-val sw-wrap"><span id="acct-simple-val">Off</span><i class="sw" aria-hidden="true"></i></span></button>
+          <button role="menuitem" class="simple-hide" data-click="acctDo(openKeys)"><svg class="ic" aria-hidden="true"><use href="#i-keys"/></svg><span>Keyboard shortcuts</span><kbd>?</kbd></button>
+          <div class="acct-sep"></div>
+          <div class="acct-line simple-hide" title="Streams playing on this account right now, across every screen, and how many it allows"><svg class="ic" aria-hidden="true"><use href="#i-signal"/></svg><span>Streams</span><span class="acct-val" id="acct-streams-val"></span></div>
+          <button role="menuitem" id="settings-btn" data-click="acctDo(openSettings)"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg><span>Settings</span></button>
+          <button role="menuitem" id="lock-btn" style="display:none" data-click="lockBrowser()" title="Sign this browser out of the proxy (asks for the PIN again)"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><span id="lock-lbl">Lock this browser</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main-layout">
+    <div class="rail rail-cats" data-click="togglePanel('cats', false)" title="Show categories"><svg class="ic" aria-hidden="true"><use href="#i-all"/></svg>
+      <span class="rail-arrow">›</span><span class="rail-text">Categories</span>
+    </div>
+    <!-- CATEGORIES -->
+    <div class="sidebar">
+      <div class="sidebar-header">
+        <div class="sidebar-section col-head">
+          <span class="col-title">Categories</span>
+          <span style="display:flex;align-items:center">
+            <button class="sort-btn simple-hide" data-click="toggleSortDropdown()" title="Sort or choose categories">⇅</button>
+            <button class="collapse-btn" data-click="togglePanel('cats', true)" title="Collapse categories">‹</button>
+          </span>
+        </div>
+        <div class="sort-dropdown" id="sort-dropdown">
+          <div class="sort-option" data-sort="smart" data-click="setSort('smart')" title="Pinned, then the ones you watch most, then by region">
+            <span>Smart</span><span class="check">✓</span>
+          </div>
+          <div class="sort-option" data-sort="count-desc" data-click="setSort('count-desc')">
+            <span>Most channels</span><span class="check">✓</span>
+          </div>
+          <div class="sort-option" data-sort="count-asc" data-click="setSort('count-asc')">
+            <span>Least channels</span><span class="check">✓</span>
+          </div>
+          <div class="sort-option" data-sort="az" data-click="setSort('az')">
+            <span>A → Z</span><span class="check">✓</span>
+          </div>
+          <div class="sort-option" data-sort="za" data-click="setSort('za')">
+            <span>Z → A</span><span class="check">✓</span>
+          </div>
+          <div class="sort-option" data-sort="playlist" data-click="setSort('playlist')">
+            <span>Playlist order</span><span class="check">✓</span>
+          </div>
+          <div class="sort-option sort-choose" id="sort-choose" data-click="sortChoose()" title="Tick the provider’s categories you want to see, untick the ones you never watch (for example everything from the UK)">
+            <span><svg class="ic sm" aria-hidden="true"><use href="#i-sliders"/></svg> Choose categories…</span>
+          </div>
+        </div>
+        <div class="cat-filter-wrap col-search">
+          <span class="search-icon"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></span>
+          <input class="cat-filter" id="cat-filter" placeholder="Find a category (NFL, UK…)" title="Narrows the category list below. To find a channel, use the search over the channel list." data-input="renderCategories()"
+                 autocomplete="off" spellcheck="false"
+                 data-keydown="catFilterKey(event, this)">
+          <button class="search-clear cat-clear" id="cat-clear" hidden title="Clear" aria-label="Clear the category search" data-click="clearCatFilter()">×</button>
+        </div>
+      </div>
+      <div class="category-list" id="category-list"></div>
+      <div class="sidebar-footer simple-hide" id="sidebar-footer">
+        <button class="manage-cats" id="manage-cats" data-click="openCleanup()" title="Choose which of the provider’s categories you see, and show hidden ones"><svg class="ic" aria-hidden="true"><use href="#i-sliders"/></svg><span>Manage categories</span></button>
+        <span id="hidden-count" class="hc"></span>
+        <button id="hidden-toggle" data-click="toggleShowHidden()">Show</button>
+      </div>
+      <div class="col-resize" data-panel="cats" role="separator" aria-orientation="vertical" aria-label="Category list width" tabindex="0" title="Drag to resize · double-click to reset · arrow keys when focused"></div>
+    </div>
+
+    <div class="rail rail-chans" data-click="togglePanel('chans', false)" title="Show channels"><svg class="ic" aria-hidden="true"><use href="#i-tv"/></svg>
+      <span class="rail-arrow">›</span><span class="rail-text">Channels</span>
+    </div>
+    <!-- CHANNELS -->
+    <div class="channel-panel">
+      <div class="channel-panel-header col-head">
+        <div class="channel-panel-title col-title" id="panel-title">All Channels</div>
+        <div style="display:flex;align-items:center">
+          <div class="channel-count-badge" id="panel-count">—</div>
+          <button class="sort-btn simple-hide" id="ch-sort-btn" data-click="toggleChSort()" title="Channel order" aria-haspopup="true" aria-expanded="false">⇅</button>
+          <button class="collapse-btn" data-click="togglePanel('chans', true)" title="Collapse channel list">‹</button>
+        </div>
+        <div class="sort-dropdown ch-sort-dd" id="ch-sort-dd" role="menu">
+          <div class="ch-sort-note">Channel order (this screen)</div>
+          <div class="sort-option" data-chsort="provider" data-click="setChSort('provider')" title="The order your provider lists them"><span>Provider order</span><span class="check">✓</span></div>
+          <div class="sort-option" data-chsort="watched" data-click="setChSort('watched')" title="The channels you watch most come first"><span>Most watched</span><span class="check">✓</span></div>
+          <div class="sort-option" data-chsort="az" data-click="setChSort('az')"><span>A → Z</span><span class="check">✓</span></div>
+          <div class="ch-sort-note">Favourites keep the order you drag them into; Recent stays newest first.</div>
+          <div class="sort-option ch-nums-opt" id="ch-nums-opt" role="menuitemcheckbox" aria-checked="false" data-click="toggleChNums()" title="The provider’s channel numbers beside each channel (typing a number jumps either way)"><span>Show channel numbers</span><span class="check">✓</span></div>
+        </div>
+      </div>
+      <div class="col-search chan-search">
+        <span class="search-icon"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></span>
+        <input class="search-input" id="search-input" placeholder="Search channels &amp; shows   /" title="Finds channels by name, and shows in the guide (3+ letters). Press / to jump here." data-input="onSearchInput()"
+               autocomplete="off" spellcheck="false"
+               data-keydown="searchKey(event, this)">
+        <button class="search-clear" id="search-clear" hidden title="Clear the search" aria-label="Clear the search" data-click="clearSearch()">×</button>
+        <div class="scope-toggle simple-hide" id="scope-toggle" title="Where the search looks">
+          <button id="scope-cat" data-click="setSearchScope(false)">Category</button>
+          <button id="scope-all" data-click="setSearchScope(true)">All</button>
+        </div>
+      </div>
+      <div class="channel-list" id="channel-list"></div>
+      <div class="col-resize" data-panel="chans" role="separator" aria-orientation="vertical" aria-label="Channel list width" tabindex="0" title="Drag to resize · double-click to reset · arrow keys when focused"></div>
+    </div>
+
+    <!-- PLAYER -->
+    <div class="player-area">
+      <div id="gp-detail" aria-live="polite"></div>
+      <div class="player-main show-ui" id="player-main" tabindex="-1">
+        <button class="gp-full" data-click="stop:closeGuide()" title="Close the guide: full view (G or Esc)" aria-label="Close the guide"><svg class="ic" aria-hidden="true"><use href="#i-fs"/></svg></button>
+        <video id="video-el" playsinline></video>
+        <video id="cast-video" class="cast-video" preload="none" playsinline x-webkit-airplay="allow" aria-hidden="true" tabindex="-1"></video>
+        <div class="cast-note" id="cast-note" hidden><svg class="ic" aria-hidden="true"><use href="#i-cast"/></svg><span id="cast-where">Playing on your TV</span><button data-click="stop:stopCast()">Stop casting</button></div>
+        <div class="stats-ov" id="stats-ov" hidden role="region" aria-label="Playback statistics">
+          <div class="so-top"><b>Playback statistics</b><button class="so-x" data-click="stop:toggleStatsOverlay(false)" title="Close (D)" aria-label="Close the statistics">×</button></div>
+          <div class="so-body" id="so-body"></div>
+          <p class="so-legend"><i class="so-how m">measured</i> seen by this browser · <i class="so-how e">estimated</i> worked out over time · <i class="so-how n">n/a</i> not known</p>
+        </div>
+        <div class="pip2" id="pip2" hidden data-corner="br" title="Click: take the sound from this picture (or give it back) · drag: move to another corner">
+          <video id="video2" playsinline muted></video>
+          <div class="pip2-bar">
+            <span class="pip2-name" id="pip2-name"></span>
+            <button class="pip2-b" id="pip2-sound" data-click="stop:soundToggle()" title="Sound from this picture (A)" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-vol"/></svg></button>
+            <button class="pip2-b" data-click="stop:swapSecond()" title="Swap the two channels"><svg class="ic" aria-hidden="true"><use href="#i-last"/></svg></button>
+            <button class="pip2-b" id="pip2-split" data-click="stop:toggleSplit()" title="Side by side"><svg class="ic" aria-hidden="true"><use href="#i-two"/></svg></button>
+            <button class="pip2-b" data-click="stop:closeSecond()" title="Close the second channel"><svg class="ic" aria-hidden="true"><use href="#i-stop"/></svg></button>
+          </div>
+          <div class="pip2-msg" id="pip2-msg">Connecting…</div>
+        </div>
+
+        <div class="player-idle" id="player-idle">
+          <div class="idle-home" id="idle-home" role="region" aria-label="Home"></div>
+          <div class="idle-icon"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg></div>
+          <div class="idle-text"><span class="full-only">Pick a channel · ↑ ↓ to change · type a number to jump</span><span class="simple-only">Click a channel on the left to watch it, or open the Guide</span></div>
+        </div>
+
+        <div class="osd" id="osd">
+          <div class="osd-num" id="osd-num"></div>
+          <div class="osd-name" id="osd-name"></div>
+          <div class="osd-sub" id="osd-sub"></div>
+        </div>
+
+        <div class="spinner" id="player-spinner">
+          <div class="spinner-ring"></div>
+        </div>
+
+        <div class="info-tab" data-click="togglePanel('info', false)" title="Show the info panel"><svg class="ic sm" aria-hidden="true"><use href="#i-info"/></svg> Info</div>
+        <div class="player-overlay"></div>
+        <div class="player-top">
+          <div class="pt-row"><span class="playing-name" id="playing-name">—</span><span class="live-pill" id="live-pill" data-click="goLive()" data-keydown="enter:goLive()" title="Live">LIVE</span><button class="today-btn pt-copy" id="pt-copy" hidden data-click="stop:openCopies()" title="Other copies of this channel (SD, HD, 4K)"></button><button class="today-btn pt-today" id="pt-today" hidden data-click="stop:toggleTodayTop(this)" aria-expanded="false" title="The rest of today on this channel">Later today <span id="pt-today-n"></span></button><span class="pt-clock simple-hide" data-clock></span></div>
+          <div class="playing-meta" id="playing-meta"></div>
+        </div>
+        <div class="player-controls">
+          <div class="rec-seek ts-seek" id="ts-seek" title="Rewind up to 30 minutes: what the server has kept of this channel"><span id="ts-len">−0:00</span><input type="range" id="ts-range" min="0" max="1000" value="1000" data-change="tsSeek(this.value)" aria-label="Rewind: how far behind live"><span class="ts-seek-live">Live</span></div>
+          <div class="rec-seek" id="rec-seek"><span id="rec-pos">0:00</span><input type="range" id="rec-range" min="0" max="1000" value="0" data-input="recSeek(this.value)" aria-label="Position in the recording"><span id="rec-len">0:00</span></div>
+          <div class="player-actions">
+            <button class="ctrl-btn" id="ctrl-pause" data-click="togglePause()" title="Pause (Space)" aria-label="Pause"><svg class="ic" aria-hidden="true"><use href="#i-pause"/></svg></button>
+            <button class="ctrl-btn danger" data-click="stopStream()" title="Stop (Esc)" aria-label="Stop watching"><svg class="ic" aria-hidden="true"><use href="#i-stop"/></svg></button>
+            <span class="ctrl-sep" aria-hidden="true"></span>
+            <button class="ctrl-btn" id="ctrl-back" data-click="skipBy(-10)" title="Back 10 seconds (J; Shift+J a minute)" aria-label="Back 10 seconds"><svg class="ic" aria-hidden="true"><use href="#i-back10"/></svg></button>
+            <button class="ctrl-btn" id="ctrl-fwd" data-click="skipBy(10)" title="Forward 10 seconds (L; Shift+L a minute)" aria-label="Forward 10 seconds"><svg class="ic" aria-hidden="true"><use href="#i-fwd10"/></svg></button>
+            <button class="ctrl-btn ts-start" id="ctrl-startover" hidden data-click="startOver()" title="Start over (Home)"><svg class="ic" aria-hidden="true"><use href="#i-restart"/></svg><span class="lbl">Start over</span></button>
+            <button class="ctrl-btn ts-live" id="ctrl-live" data-click="goLive()" title="Back to live (End)">Go live</button>
+            <span class="ctrl-sep" aria-hidden="true"></span>
+            <button class="ctrl-btn rec" id="ctrl-rec" data-click="toggleRecordNow()" title="Record what’s on (R)" aria-pressed="false"><i class="rec-ico" aria-hidden="true"></i><span class="rec-lbl">Rec</span></button>
+            <span class="ctrl-sep" aria-hidden="true"></span>
+            <button class="ctrl-btn ch" data-click="channelStep(-1)" title="Previous channel (↑)" aria-label="Channel up"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg></button>
+            <span class="ch-lbl simple-only" aria-hidden="true">CH</span>
+            <button class="ctrl-btn ch" data-click="channelStep(1)" title="Next channel (↓)"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></button>
+            <button class="ctrl-btn in-more" id="ctrl-last" data-click="lastChannel()" title="Flip back to the last channel (Backspace)"><svg class="ic" aria-hidden="true"><use href="#i-last"/></svg><span class="lbl">Last</span></button>
+            <span class="ctrl-spacer"></span>
+            <button class="ctrl-btn" id="ctrl-cc" hidden data-click="toggleCaptions()" title="Subtitles (C)" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-cc"/></svg><span class="lbl">Subtitles</span></button>
+            <button class="ctrl-btn icon-only in-more" id="ctrl-stats" data-click="toggleStatsOverlay()" title="Playback statistics (D)" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-signal"/></svg></button>
+            <div class="vol-wrap">
+              <span id="vol-icon" data-click="toggleMute()" title="Mute (M)"><svg class="ic" aria-hidden="true"><use href="#i-vol"/></svg></span>
+              <input class="vol-slider" id="vol-slider" type="range" min="0" max="100" value="80" data-input="setVolume(this.value)">
+            </div>
+            <button class="ctrl-btn icon-only" id="ctrl-fav" data-click="toggleCurrentFav()" title="Save to favourites (S)"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg></button>
+            <button class="ctrl-btn" id="ctrl-mute" data-click="toggleMute()" title="Mute (M)"><svg class="ic" aria-hidden="true"><use href="#i-mute"/></svg><span class="lbl">Mute</span></button>
+            <button class="ctrl-btn in-more" id="ctrl-two" data-click="stop:twoButton()" title="Two channels at once: pick a second channel (Shift+click a channel)" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-twoch"/></svg><span class="lbl">Two</span></button>
+            <button class="ctrl-btn" id="ctrl-airplay" hidden data-click="castAirPlay()" title="AirPlay: play this channel on an Apple TV"><svg class="ic" aria-hidden="true"><use href="#i-airplay"/></svg><span class="lbl">AirPlay</span></button>
+            <button class="ctrl-btn" id="ctrl-cast" hidden data-click="castChrome()" title="Cast: play this channel on a Chromecast or Google TV"><svg class="ic" aria-hidden="true"><use href="#i-cast"/></svg><span class="lbl">Cast</span></button>
+            <button class="ctrl-btn in-more" id="ctrl-pip" data-click="togglePip()" title="Picture-in-picture: small floating window (P)"><svg class="ic" aria-hidden="true"><use href="#i-pip"/></svg><span class="lbl">Pop out</span></button>
+            <div class="layout-wrap simple-more">
+              <button class="ctrl-btn" id="ctrl-layout" data-click="stop:toggleLayoutPop()" title="Layout: Browse, Watch or Theater (V cycles)" aria-label="Layout" aria-haspopup="menu"><svg class="ic" aria-hidden="true"><use href="#i-layout"/></svg><span class="lbl">Layout</span></button>
+              <div class="layout-pop" id="layout-pop" role="menu" data-click="stop:">
+          <button data-mode="browse" data-click="stop:pickViewMode('browse')"><svg class="ic lay-ic" aria-hidden="true"><use href="#i-v-browse"/></svg><span><b>Browse</b><small>Categories, channels and the picture</small></span></button>
+          <button data-mode="watch" data-click="stop:pickViewMode('watch')"><svg class="ic lay-ic" aria-hidden="true"><use href="#i-v-watch"/></svg><span><b>Watch</b><small>Bigger picture; the lists slide away</small></span></button>
+          <button data-mode="theater" data-click="stop:pickViewMode('theater')"><svg class="ic lay-ic" aria-hidden="true"><use href="#i-v-theater"/></svg><span><b>Theater</b><small>The picture fills the window (not the whole screen) · W</small></span></button>
+              </div>
+            </div>
+            <div class="more-wrap">
+              <button class="ctrl-btn" id="ctrl-more" data-click="stop:toggleCtrlMore()" title="More: last channel, two channels, pop out, statistics" aria-haspopup="menu" aria-expanded="false"><span class="more-dots" aria-hidden="true">•••</span><span class="lbl">More</span></button>
+              <div class="more-pop" id="more-pop" role="menu">
+                <button role="menuitem" data-click="stop:moreDo(lastChannel)"><svg class="ic" aria-hidden="true"><use href="#i-last"/></svg><span>Last channel</span><kbd class="mk">Backspace</kbd></button>
+                <button role="menuitemcheckbox" aria-checked="false" id="more-two" data-click="stop:moreDo(twoButton)"><svg class="ic" aria-hidden="true"><use href="#i-twoch"/></svg><span>Two channels at once</span><kbd class="mk">Shift+click</kbd></button>
+                <button role="menuitem" data-click="stop:moreDo(togglePip)"><svg class="ic" aria-hidden="true"><use href="#i-pip"/></svg><span>Pop out into a small window</span><kbd class="mk">P</kbd></button>
+                <button role="menuitem" class="simple-only" data-click="stop:moreDo(cycleViewMode)"><svg class="ic" aria-hidden="true"><use href="#i-layout"/></svg><span>Change the layout</span><kbd class="mk">V</kbd></button>
+                <button role="menuitemcheckbox" aria-checked="false" id="more-stats" class="simple-hide" data-click="stop:moreDo(toggleStatsOverlay)"><svg class="ic" aria-hidden="true"><use href="#i-signal"/></svg><span>Playback statistics</span><kbd class="mk">D</kbd></button>
+              </div>
+            </div>
+            <button class="ctrl-btn fullscreen-btn" id="ctrl-fs" data-click="goFullscreen()" title="Windows fullscreen (F or double-click)"><svg class="ic" aria-hidden="true"><use href="#i-fs"/></svg><span class="lbl">Fullscreen</span></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- INFO PANEL -->
+      <div class="preview-panel" id="preview-panel">
+        <div class="info-tools simple-hide">
+          <button id="info-auto-btn" data-click="toggleInfoAuto()" aria-pressed="false" title="Fade this panel away while you watch; move the mouse to bring it back">Fade<span class="it-long"> while watching</span></button>
+          <button data-click="togglePanel('info', true)" title="Hide this panel" aria-label="Close this panel (Info, top right of the picture, brings it back)">Close <svg class="ic sm" aria-hidden="true"><use href="#i-hide"/></svg></button>
+        </div>
+        <!-- NOW: channel + what's on, in one block -->
+        <div class="preview-section now-sec">
+          <div class="now-top">
+            <div id="prev-logo" style="display:none"></div>
+            <div class="now-id">
+              <div class="now-chrow"><div class="now-ch" id="prev-name">Nothing playing</div><span class="q-badges simple-hide" id="q-badges"></span></div>
+              <div class="now-meta" id="prev-cat">Pick a channel</div>
+            </div>
+            <div class="status-slot" id="status-slot">
+              <div class="status-indicator" id="stream-status">
+                <div class="status-dot-sm warn" id="status-dot-sm"></div>
+                <span class="status-text" id="status-text-sm">Idle</span>
+              </div>
+            </div>
+            <button class="now-fav icon-only" id="now-fav" data-click="toggleCurrentFav()" disabled title="Save to favourites (S)"><svg class="ic sm" aria-hidden="true"><use href="#i-star"/></svg></button>
+          </div>
+          <div class="now-show">
+            <div class="guide-title" id="guide-now"></div>
+            <div class="guide-time" id="guide-now-time"></div>
+            <div class="guide-bar"><div class="guide-fill" id="guide-fill"></div></div>
+            <div class="guide-desc" id="guide-desc"></div>
+            <div class="guide-next" id="guide-next"></div>
+          </div>
+        </div>
+
+        <!-- STREAM: technical details -->
+        <div class="preview-section tech-sec simple-hide">
+          <div class="tech-head">
+            <span class="preview-label">Stream</span>
+            <button class="tech-toggle" id="tech-toggle" data-click="toggleTechDetails()" aria-expanded="false" title="Show every stream detail">Details</button>
+            <canvas class="tech-spark" id="tech-spark" width="220" height="26" title="Bitrate, last 2 minutes"></canvas>
+          </div>
+          <div class="tech-sum" id="tech-sum"></div>
+          <div class="tech-grid" id="tech-grid"></div>
+          <div class="tech-foot">
+            <div class="buf-line">
+              <span class="tk">Buffer</span>
+              <span class="preview-value buf-value" id="buf-value">—</span>
+              <div class="buf-bar"><div class="buf-fill" id="buf-fill"></div></div>
+            </div>
+            <select class="buf-select" id="buf-select" data-change="setBufferMode(this.value)"
+                    title="Seconds loaded before playback starts. Bigger = fewer pauses, slower start, further behind live.">
+              <option value="low">Buffer size: Low · 2s, quick start</option>
+              <option value="normal">Buffer size: Normal · 6s</option>
+              <option value="high">Buffer size: High · 12s</option>
+              <option value="max">Buffer size: Max · 25s, slow start</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TV GUIDE GRID -->
+    <div class="guide" id="guide">
+      <div class="g-bar">
+        <div class="g-title">TV guide <span class="g-clock" data-clock></span></div>
+        <div class="g-find">
+          <span class="search-icon"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></span>
+          <input id="g-find" placeholder="Find a show…" autocomplete="off" spellcheck="false" title="Finds shows on every channel, as far ahead as the guide goes (about a day)"
+                 data-input="guideFindInput()" data-keydown="guideFindKey(event)">
+          <div class="g-found" id="g-found" role="listbox" aria-label="Shows found"></div>
+        </div>
+        <select class="g-cat g-opt" id="g-cat" data-change="guideSelectCat(this.value)" title="Which channels to show"></select>
+        <span class="g-note simple-hide" id="g-note"></span>
+        <div class="g-vwrap">
+          <button class="g-view g-vbtn" id="g-opts-btn" data-click="stop:toggleGuideOpts()" aria-pressed="false" aria-expanded="false" aria-controls="g-vpop" title="Hours shown, channel order, row size, with video">View options <svg class="ic sm" aria-hidden="true"><use href="#i-down"/></svg></button>
+          <div class="g-vpop" id="g-vpop" role="group" aria-label="View options">
+            <label title="How many hours fit across the screen"><span>Hours shown</span><select id="g-hours" data-change="setGuideHours(this.value)">
+              <option value="2">2 hours</option><option value="3">3 hours</option><option value="4">4 hours</option><option value="6">6 hours</option></select></label>
+            <label title="Channel order (this screen). Favourites keep your own order."><span>Channel order</span><select id="g-sort" data-change="setChSort(this.value)">
+              <option value="provider">Provider</option><option value="watched">Most watched</option><option value="az">A → Z</option></select></label>
+            <label title="Row size (this screen): compact fits more channels; names only drops the logos"><span>Rows</span><select id="g-rows" data-change="setGuideRows(this.value)">
+              <option value="roomy">Roomy</option><option value="compact">Compact</option><option value="names">Compact, names only</option></select></label>
+            <button class="g-view" id="g-view" data-click="toggleGuideView()" aria-pressed="false" title="Keep the channel playing above the guide while you browse (this screen)">With video</button>
+          </div>
+        </div>
+        <div class="g-nav">
+          <button data-click="guideScroll(-1)">◀ Earlier</button>
+          <button data-click="guideScroll(0)">Now</button>
+          <button data-click="guideScroll(1)">Later <svg class="ic sm" aria-hidden="true"><use href="#i-right"/></svg></button>
+          <button class="g-back" data-click="closeGuide()" title="Close the guide (G or Esc)">Back to TV</button>
+        </div>
+      </div>
+      <div class="g-scroll" id="g-scroll"></div>
+      <div class="g-peek" id="g-peek"></div>
+    </div>
+    <div class="home-view" id="home" role="region" aria-label="Home">
+      <div class="home-main" id="home-main"></div>
+      <div class="home-side"><div class="hp-spot"></div><div class="hp-name" id="home-side-name"></div><button class="hm-btn primary hp-big" data-click="closeHome()" title="Close Home and watch it big (O or Esc)">Watch big</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-back" id="modal-back" data-click="self:closeModal()">
+  <div class="modal" id="modal"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+<div class="remind-pop" id="remind-pop" role="alert"></div>
+<div class="ctrl-tip" id="ctrl-tip" role="tooltip"></div>
+
+<script src="/player/js/01-core.js"></script>
+<script src="/player/js/02-profiles-login.js"></script>
+<script src="/player/js/03-channels.js"></script>
+<script src="/player/js/04-playback.js"></script>
+<script src="/player/js/05-rewind-two-cast.js"></script>
+<script src="/player/js/06-surfing-shortguide.js"></script>
+<script src="/player/js/07-layout-events.js"></script>
+<script src="/player/js/08-channel-lists-keys.js"></script>
+<script src="/player/js/09-guide.js"></script>
+<script src="/player/js/10-recordings.js"></script>
+<script src="/player/js/11-reminders-admin.js"></script>
+<script src="/player/js/12-settings-people.js"></script>
+<script src="/player/js/13-sync-cleanup.js"></script>
+<script src="/player/js/14-stats-overlay.js"></script>
+<script src="/player/js/15-channel-health.js"></script>
+<script src="/player/js/16-home.js"></script>
+</body>
+</html>

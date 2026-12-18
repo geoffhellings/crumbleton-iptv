@@ -1,0 +1,18 @@
+{
+  "name": "CRUMBELTON",
+  "short_name": "CRUMBELTON",
+  "description": "Live TV player",
+  "start_url": "/player",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#080a0e",
+  "theme_color": "#080a0e",
+  "icons": [
+    { "src": "/icons/icon-192.png?v=20", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png?v=20", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-maskable-512.png?v=20", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/icon.svg?v=20", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

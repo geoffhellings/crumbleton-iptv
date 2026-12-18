@@ -1,0 +1,67 @@
+services:
+  crumbelton:
+    build: .
+    image: crumbelton-proxy:latest
+    container_name: crumbelton
+    restart: unless-stopped
+    # Locked down: no root, no extra Linux privileges, read-only files except the data volume
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=64m
+    pids_limit: 200
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 5s
+    mem_limit: 512m   # Node keeps 320 MB for itself (NODE_OPTIONS in the Dockerfile); stream buffers use the rest
+    ports:
+      # Only this server can reach it: put Caddy or a Cloudflare Tunnel in front for HTTPS.
+      # To open it to your whole network instead, use "3000:3000" (the PIN is then the only lock).
+      - "127.0.0.1:3000:3000"   # host:container. Change the middle number if 3000 is taken.
+      # The Plex tuner (Settings → Plex tuner), for Plex installed on this same server. Keep 127.0.0.1:
+      # anything that can reach this port can play your channels. Also set TUNER_PORT below.
+      # - "127.0.0.1:5004:5004"
+    volumes:
+      # Shared favourites / home / hidden categories (and profiles when PIN is set).
+      # A named volume keeps the right file permissions for the container's user.
+      - crumbelton-data:/app/data
+      # Recordings: about 2-4 GB per hour in HD. Kept out of the data volume (and its backups).
+      - crumbelton-recordings:/app/recordings
+      # The key that seals the provider login in the data files (made on first start). Kept apart from the
+      # data volume, so a copy of the data (a backup) doesn't open the login. Lose it: add the login again.
+      - crumbelton-keys:/app/keys
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3000
+      # 1 only if your IPTV provider lives on your own network. Keep 0 if this is
+      # reachable from the internet (e.g. behind a tunnel).
+      ALLOW_PRIVATE: 0
+      # Required here: at least 8 characters (letters and/or digits). The proxy refuses to
+      # start while it is empty or still "change-me". Each browser asks for it once.
+      # Put it in a file named .env next to this one (see .env.example), not here.
+      PIN: ${PIN:-change-me}
+      # Optional, also in .env: a second PIN that unlocks "Who's watching" in the account menu.
+      ADMIN_PIN: ${ADMIN_PIN:-}
+      # 1 when Caddy / a Cloudflare Tunnel is in front: lockouts then use each visitor's own
+      # address, and the sign-in cookie is marked HTTPS-only.
+      TRUST_PROXY: 0
+      # With TRUST_PROXY: 1, name the reverse proxy (address or container name, e.g. traefik): only it may
+      # say who the visitor is. Required: the proxy won't start with TRUST_PROXY: 1 and this empty.
+      TRUSTED_PROXIES: ""
+      # With a sign-in in front (Google through oauth2-proxy + Traefik forwardAuth on EVERY route to this container):
+      # the header it fills with the account, e.g. X-Auth-Request-Email. A visitor with it skips the house PIN page.
+      SIGNIN_HEADER: ""
+      # Default streams per provider account (0 = no limit). Each saved profile's own
+      # "Streams allowed" setting wins over this.
+      MAX_STREAMS: 0
+      # The Plex tuner's port (with the ports line above). Empty: no tuner.
+      # TUNER_PORT: 5004
+      # Dolby Digital sound (most NBC locals) converted to AAC with ffmpeg (in the image) so Chrome and Edge play it.
+      # off (default) or auto. Only the sound is converted; the picture is copied. See docs/design/nbc-sound.md.
+      # SOUND_FIX: auto
+
+volumes:
+  crumbelton-data:
+  crumbelton-recordings:
+  crumbelton-keys:

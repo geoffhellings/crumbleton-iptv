@@ -1,0 +1,14 @@
+# Private: shared settings hold channel links with your provider login, plus crash logs
+data/
+
+# Local leftovers
+backup-*/
+node_modules/
+*.log
+
+# Archives (they can contain data/ with your provider login). Share code with: git archive HEAD -o crumbelton-src.zip
+*.zip
+
+# Docker secrets
+.env
+ui-shots/*/

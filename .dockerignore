@@ -1,0 +1,9 @@
+node_modules
+backup-*
+*.bat
+.git
+data
+.env
+tests
+docs
+*.zip

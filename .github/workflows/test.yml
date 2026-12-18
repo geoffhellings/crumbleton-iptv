@@ -1,0 +1,33 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5   # v4.3.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
+        with:
+          node-version: 22
+      - name: Syntax
+        run: |
+          for f in *.js; do node --check "$f"; done
+          node -e "const fs=require('fs'); const h=fs.readFileSync('player.html','utf8'); for (const m of h.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(m[1]); for (const f of fs.existsSync('player/js') ? fs.readdirSync('player/js') : []) new Function(fs.readFileSync('player/js/' + f, 'utf8')); console.log('player ok')"
+      - name: ffmpeg (the Dolby Digital sound tests; the Docker image installs it too)
+        run: command -v ffmpeg || (sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg)
+      - name: Tests (fake provider only, no real account)
+        run: npm test
+      - name: Dev packages (playwright-core only; no browser download)
+        run: npm ci
+      - name: Browser smoke test (the runner's own Chrome, fake provider)
+        run: npm run test:browser
+      - name: Docker image builds
+        run: docker build -t crumbelton-ci .
