@@ -412,3 +412,7 @@ Give each person in the house a profile: Alex, Robin, Dee… An admin sets them 
   - A channel is known by its provider, account, stream type and number, so a movie or another account's channel with the same number as an allowed one isn't allowed. When a kid's categories change, an adult's "show all" ends, or the screen switches profile, anything still playing there that's no longer allowed stops at once.
   - The first time a kid plays a channel the proxy reads the provider's channel list (a few seconds), then keeps it for 6 hours. Only a saved login's list counts, never one from the link's own host.
 - **Admins** (a profile marked Admin) manage profiles, the streams allowed, saved logins and the storage limit. Deleting a profile deletes its recordings (except ones someone else also has) and its series. The only admin can't be deleted or un-made admin.
+
+## License
+
+MIT: see [LICENSE](LICENSE). The bundled players in `vendor/` (hls.js, mpegts.js) and fonts keep their own licenses; see `vendor/README.md`.
