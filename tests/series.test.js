@@ -1,7 +1,7 @@
 // Series recordings (recorder.js): a rule finds every airing of a title on a channel in the guide (Xtream short
 // guide with descriptions, or the full XMLTV guide by tvg-id) and schedules each as a recording. Repeats are
 // skipped, "keep" deletes older ones, removing the rule cancels what's still to come. Also: back-to-back shows
-// on one channel are cut to meet (one stream, not two), and the guide slice reader.
+// on one channel overlap by their padding (one shared stream, RELIABILITY.md stage 2), and the guide slice reader.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -84,7 +84,7 @@ test('series: refused without a guide or title; a guide that fails is reported',
   assert.equal((await post(`/recordings/series/delete?id=${r.series.id}`)).status, 404);
 });
 
-test('back-to-back shows on one channel meet instead of overlapping', async () => {
+test('back-to-back shows on one channel keep their padding (they overlap; one shared stream records both)', async () => {
   const url = `${prov.base}/live/${USER}/${PASS}/2.ts`;
   const t = Math.floor(Date.now() / 1000) + 86400;
   const a = (await (await post('/recordings', { url, ch: 'KUSA', title: 'First', s: t, e: t + 1800 })).json()).job;
@@ -92,8 +92,8 @@ test('back-to-back shows on one channel meet instead of overlapping', async () =
   const c = (await (await post('/recordings', { url, ch: 'KUSA', title: 'Before', s: t - 1800, e: t })).json()).job;
   assert.notEqual(a.id, b.id);
   assert.equal(a.end, (t + 1800) * 1000 + 120000, 'the first keeps its 2 extra minutes');
-  assert.equal(b.start, a.end, 'the second picks up where the first ends');
-  assert.equal(c.end, a.start, 'one added before ends where the next begins');
+  assert.equal(b.start, (t + 1800) * 1000 - 60000, 'the second keeps its minute early');
+  assert.equal(c.end, t * 1000 + 120000, 'one added before keeps its 2 minutes late');
   const same = await (await post('/recordings', { url, ch: 'KUSA', title: 'First', s: t, e: t + 1800 })).json();
   assert.equal(same.existed, true);
   for (const j of [a, b, c]) await post(`/recordings/stop?id=${j.id}`);

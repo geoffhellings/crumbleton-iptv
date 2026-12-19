@@ -91,7 +91,7 @@ test('scheduling into a clash: refused with what is in the way and a shorter tim
   assert.equal(g.conflicts[0].max, 1);
   assert.deepEqual(g.conflicts[0].jobs.map(j => j.title).sort(), ['Late Show', 'Movie']);
   assert.equal(g.conflicts[0].start, b.start);
-  // The same channel back to back is one stream: no clash (as before: they're cut to meet)
+  // The same channel back to back is one stream: no clash (they overlap by their padding and share one connection)
   assert.equal((await post(alex, '/recordings', { url: CH(1), ch: 'KMGH ABC', title: 'After Late Show', s: t + 21 * H, e: t + 22 * H, max: 1 })).status, 201);
   // Raising the limit clears it at once
   await fetch(`${px.base}/streams/limit?url=${q(CH(1))}&max=2`, { method: 'POST', headers: { Cookie: alex } });
@@ -138,7 +138,8 @@ test('priority: a normal recording gives way to a high-priority one it would lea
   px.getRecorder().tick();
   const l = (await get(robin, '/recordings')).list.find(j => j.id === lo.id);
   assert.equal(l.status, 'missed');
-  assert.match(l.error, /^Skipped so Big Final, marked high priority, has a stream$/);
+  // Robin doesn't have Alex's recording, so hers doesn't name it (RELIABILITY.md stage 3)
+  assert.match(l.error, /^Skipped so another recording, marked high priority, has a stream$/);
   await clearAll(alex);
 
   // Without the high priority, the earlier one starts, and is not stopped when the other is due

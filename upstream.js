@@ -133,4 +133,21 @@ function createUpstream({ allowPrivate, providers, log, logErr }) {
   return { fetchRemote, safeLookup };
 }
 
-module.exports = { createUpstream, isPrivateIP, ipv6Groups };
+/**
+ * Does the start of a provider answer look like text (JSON, a channel list, a page) rather than a stream?
+ * MPEG-TS starts with the sync byte 0x47; other media (fMP4, AAC, encrypted pieces) have control bytes early on.
+ * Text has none in its first 512 bytes except tab, line feed and carriage return. Used where a body is relayed
+ * byte for byte, so a text answer (which may echo the provider login) gets stand-ins instead.
+ * @param {Buffer} chunk
+ */
+function looksLikeText(chunk) {
+  if (!chunk || !chunk.length || chunk[0] === 0x47) return false;
+  const n = Math.min(chunk.length, 512);
+  for (let i = 0; i < n; i++) {
+    const b = chunk[i];
+    if ((b < 0x20 && b !== 0x09 && b !== 0x0a && b !== 0x0d) || b === 0x7f) return false;
+  }
+  return true;
+}
+
+module.exports = { createUpstream, isPrivateIP, ipv6Groups, looksLikeText };

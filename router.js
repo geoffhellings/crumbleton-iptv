@@ -45,7 +45,8 @@
 const ACCESS = new Set(['public', 'page', 'app', 'admin', 'manage']);
 const OWNERS = new Set(['sid', 'ts', 'handler', 'recording']);
 const METHODS = new Set(['GET', 'POST']);
-const validId = s => typeof s === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(s);
+// The proxy's own play ids (rec-, ts-, plex-, hub-, anon-) are never a screen's (security review 2026-12-18, F4)
+const validId = s => typeof s === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(s) && !/^(rec|ts|plex|hub|anon)-/i.test(s);
 
 /**
  * Checks the table once at start-up: a malformed route stops the proxy instead of being open by accident.

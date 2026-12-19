@@ -89,6 +89,35 @@ test('waiting for a slot: first come, first served; a reconnect never waits in l
   assert.ok(await waitFor(async () => (await inUse(ch(1))) === 0));
 });
 
+// Security review 2026-12-18, F4: one playback id held several channels while the count said one
+test('one playback id is one channel: another channel under it ends the first, and the proxy’s own ids are refused', async () => {
+  const ch = n => `${prov.base}/live/${USER}/${PASS}/${n}.ts`;
+  const acs = [];
+  const open = async (n, sid) => {
+    const ac = new AbortController(); acs.push(ac);
+    const r = await fetch(`${px.base}/stream?url=${q(ch(n))}&max=1&sid=${sid}`, { signal: ac.signal });
+    if (r.status === 200) await r.body.getReader().read();
+    else await r.text();
+    return r;
+  };
+  try {
+    assert.equal((await open(1, 'reusedSid001')).status, 200);
+    assert.equal((await open(2, 'reusedSid001')).status, 200);
+    assert.equal((await open(3, 'reusedSid001')).status, 200);
+    assert.ok(await waitFor(() => prov.open.size === 1), `provider connections: ${prov.open.size}, counted: ${await inUse(ch(1))}`);
+    assert.equal(await inUse(ch(1)), 1);
+    // ids of the proxy's own plays (a recording, a rewind copy, the tuner…) are never a screen's
+    for (const sid of ['rec-0123456789', 'ts-abcdefgh12', 'plex-abcdefgh', 'hub-12345678', 'anon-12345678']) {
+      const r = await open(4, sid);
+      assert.equal(r.status, 429, `${sid} rode the slot`);
+    }
+  } finally {
+    for (const ac of acs) ac.abort();
+    await release('reusedSid001');
+  }
+  assert.ok(await waitFor(async () => (await inUse(ch(1))) === 0), 'slot still held');
+});
+
 test('release needs POST and ignores bad ids', async () => {
   assert.equal((await fetch(`${px.base}/streams/release?sid=playbackAAAA`)).status, 405);
   assert.equal((await release('x')).status, 204);

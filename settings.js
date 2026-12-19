@@ -9,7 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { uploadIdOf, loginIn } = require('./uploads');
+const { uploadIdOf, accountsIn, linkLoginIn } = require('./uploads');
 
 // Kept per person once there are profiles (before that, one shared copy as always). Saved logins stay shared.
 const PERSON_KEYS = ['crumbelton_favs', 'crumbelton_home', 'crumbelton_hidden', 'crumbelton_recent', 'crumbelton_sort',
@@ -33,6 +33,9 @@ function createSettings({ pin: PIN, file: SETTINGS_FILE, vault, people, personOf
   // aside as it is, and the proxy starts without saved logins (an admin adds them again) instead of losing them.
   let settingsWerePlain = false;
   function openSettings(v) {
+    if (v._learned && vault.isSealed(v._learned)) {
+      try { v._learned = vault.openJson(v._learned, 'settings.learned'); } catch (e) { logErr('[VAULT] the learned logins can’t be opened: starting without them'); v._learned = {}; }
+    }
     const p = v.crumbelton_profiles;
     if (p && 'v' in p) {
       if (vault.isSealed(p.v)) {
@@ -49,6 +52,7 @@ function createSettings({ pin: PIN, file: SETTINGS_FILE, vault, people, personOf
   }
   function sealSettings(v) {
     const out = Object.assign({}, v);
+    if (out._learned && typeof out._learned === 'object' && !vault.isSealed(out._learned)) out._learned = vault.sealJson(out._learned, 'settings.learned');
     if (out.crumbelton_profiles && 'v' in out.crumbelton_profiles)
       out.crumbelton_profiles = Object.assign({}, out.crumbelton_profiles, { v: vault.sealJson(out.crumbelton_profiles.v, 'settings.profiles') });
     return out;
@@ -97,21 +101,55 @@ function createSettings({ pin: PIN, file: SETTINGS_FILE, vault, people, personOf
     }
     if (p.mode !== 'm3u' || typeof p.url !== 'string') return null;
     if (uploadIdOf(p.url)) return uploads ? uploads.loginOf(p.url) : null;
-    return loginIn(p.url);
+    return linkLoginIn(p.url);
   }
+  // Accounts seen in the channel list a saved M3U link returns (security review 2026-12-18, F2): a link whose own form
+  // shows no login (a token link, a short link) can still hand out channel links that carry one. They are learned as
+  // the list is relayed, before it reaches the screen, and kept sealed in settings.json (_learned) so links already
+  // handed out keep playing after a restart. main: the account of a clear share of the links (accountsIn).
+  if (!settings._learned || typeof settings._learned !== 'object' || Array.isArray(settings._learned)) settings._learned = {};
+  let learnSaveTimer = null;
+  function learnFrom(link, text) {
+    const p = savedLogins().find(x => x && x.mode === 'm3u' && typeof x.url === 'string' && x.url === link && !uploadIdOf(x.url));
+    if (!p) return;
+    const found = accountsIn(text);
+    if (!found.accounts.length) return;
+    const list = Array.isArray(settings._learned[link]) ? settings._learned[link] : [];
+    let changed = false;
+    for (const a of found.accounts) {
+      let k = list.find(x => x.host === a.host && x.user === a.user && x.pass === a.pass);
+      if (!k) { if (list.length >= 100) continue; list.push(k = { host: a.host, user: a.user, pass: a.pass, n: 0 }); changed = true; }
+      k.n += a.n;
+    }
+    const total = list.reduce((t, x) => t + x.n, 0);
+    for (const x of list) {
+      const main = x.n >= 2 && x.n >= 0.3 * total;
+      if (!!x.main !== main) { x.main = main; changed = true; }
+    }
+    settings._learned[link] = list;
+    if (changed && !learnSaveTimer) { learnSaveTimer = setTimeout(() => { learnSaveTimer = null; saveSettings(); }, 2000); if (learnSaveTimer.unref) learnSaveTimer.unref(); }
+  }
+  // bound: a login known only from some links (another account in an uploaded list, or a chance match in a public
+  // list): its stand-ins replace it only in links to its own host, so a false match never changes anyone else's links
   function loginStandIns() {
     const out = [];
-    const add = (url, l, p) => {
-      const id = crypto.createHash('sha256').update(String(url) + '|' + l.user).digest('hex').slice(0, 12);
-      out.push({ user: l.user, pass: l.pass, su: 'cbu' + id, sp: 'cbp' + id, host: l.host, login: p });
+    const add = (url, l, p, bound) => {
+      const id = crypto.createHash('sha256').update(String(url) + '|' + (bound ? l.host + '|' : '') + l.user).digest('hex').slice(0, 12);
+      if (out.some(x => x.su === 'cbu' + id)) return;
+      out.push({ user: l.user, pass: l.pass, su: 'cbu' + id, sp: 'cbp' + id, host: l.host, login: p, bound: !!bound });
     };
     for (const p of savedLogins()) {
       const l = loginOf(p);
-      if (l && l.user && l.pass) add(p.url, l, p);
+      if (l && l.user && l.pass) add(p.url, l, p, false);
     }
-    // Every uploaded playlist, also before a saved login points to it: the player reads the list straight
-    // after the upload, while the login it saves is still on its way
-    if (uploads) for (const u of uploads.logins()) if (!out.some(x => x.login && x.login.url === u.link)) add(u.link, u.login, null);
+    // Every account in every uploaded playlist, also before a saved login points to it: the player reads the list
+    // straight after the upload, while the login it saves is still on its way (security review 2026-12-18, F6)
+    if (uploads) for (const u of uploads.logins()) if (u.login && u.login.user && u.login.pass) add(u.link, u.login, null, !u.main);
+    // Accounts learned from saved M3U links' channel lists (only while that login is saved)
+    for (const p of savedLogins()) {
+      const learned = p && typeof p.url === 'string' && settings._learned[p.url];
+      if (Array.isArray(learned)) for (const a of learned) if (a.user && a.pass) add(p.url, a, p, !a.main);
+    }
     return out;
   }
   const reEsc = t => t.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
@@ -130,14 +168,27 @@ function createSettings({ pin: PIN, file: SETTINGS_FILE, vault, people, personOf
   }
   // A text the provider sent, with each login put back to its stand-ins (in links, query strings and JSON)
   function standInText(text) {
-    for (const l of loginStandIns()) {
+    const swap = (t, l) => {
       for (const [real, stand] of [[l.user, l.su], [l.pass, l.sp]]) {
         const enc = encodeURIComponent(real), alts = [...new Set([real, enc, real.replace(/\//g, '\\/')])].map(reEsc).join('|');
-        text = text
+        t = t
           .replace(new RegExp('(/)(' + alts + ')(?=/)', 'g'), '$1' + stand)
           .replace(new RegExp('((?:username|password)=)(' + alts + ')(?=[&#"\'\\s]|$)', 'gi'), '$1' + stand)
           .replace(new RegExp('("(?:username|password)"\\s*:\\s*")(' + alts + ')(?=")', 'g'), '$1' + stand);
       }
+      // user:pass@host in a link (F2)
+      const altsOf = real => [...new Set([real, encodeURIComponent(real)])].map(reEsc).join('|');
+      t = t.replace(new RegExp('(//)(' + altsOf(l.user) + '):(' + altsOf(l.pass) + ')@', 'g'), '$1' + l.su + ':' + l.sp + '@');
+      return t;
+    };
+    for (const l of loginStandIns()) {
+      if (!l.bound) { text = swap(text, l); continue; }
+      // only inside links to its own host
+      text = text.replace(/https?:\/\/[^\s"'<>]+/gi, link => {
+        let host = '';
+        try { host = new URL(link).host.toLowerCase(); } catch (e) { return link; }
+        return host === l.host ? swap(link, l) : link;
+      });
     }
     return text;
   }
@@ -241,7 +292,7 @@ function createSettings({ pin: PIN, file: SETTINGS_FILE, vault, people, personOf
   }
 
 
-  return { settings, SYNC_KEYS, PERSON_KEYS, savedLogins, realLinks, standInText, standInProfiles, realProfiles, seesLogins,
+  return { settings, SYNC_KEYS, PERSON_KEYS, savedLogins, realLinks, standInText, learnFrom, standInProfiles, realProfiles, seesLogins,
     bucketFor, adoptSharedSettings, saveSettings, settingsForClient, handleSettings };
 }
 

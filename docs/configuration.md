@@ -28,7 +28,8 @@ under **Settings**.
 | `DATA_KEY` | (none) | Instead of a key file: the key itself, 64 hex characters (`openssl rand -hex 32`). |
 | `SOUND_FIX` | `off` | `auto`: channels with Dolby Digital sound (most NBC locals) get their sound converted to stereo AAC with ffmpeg, so Chrome and Edge play it. Only the sound is converted (the picture is copied), only for those channels, and only for browsers that can't play Dolby Digital themselves (Safari keeps it). Needs `ffmpeg` (the Docker image has it); without it those channels play as with `off`. Each converted stream uses about 2 % of one core and 55 MB, and the channel takes about 0.2 s longer to start. Settings → Admin says whether it is working. |
 | `TUNER_PORT` | (none) | Turns on the [Plex tuner](plex.md) on this port (5004 is usual). Empty: no tuner. In Docker, also uncomment the `127.0.0.1:5004:5004` ports line. |
-| `TUNER_HOST` | same as `HOST` | Where the Plex tuner listens. It only answers requests addressed to `127.0.0.1`, `localhost` or `[::1]`. |
+| `TUNER_HOST` | same as `HOST` | Where the Plex tuner listens. It only answers requests addressed to `127.0.0.1`, `localhost` or `[::1]`, and only from this machine: loopback, or in Docker the host through the published port. |
+| `TUNER_CLIENTS` | empty | More addresses allowed to use the Plex tuner, comma separated. Needed only if Plex reaches the tuner from another address (the refused address is in the log). |
 | `SHARE_STREAMS` | `on` | Screens and recordings on the same channel (MPEG-TS) read one connection to the provider, counted as one stream. `off`: each opens its own, as before. |
 
 Without a PIN the proxy only works on this PC (`HOST=127.0.0.1`, the default for START.bat).

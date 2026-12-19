@@ -170,3 +170,24 @@ test('a kid’s screen stays limited: leaving, or a grown-up’s profile without
   const other = await signIn();
   assert.equal((await post(other, `/people/pick?id=${ids.ann}`, {})).status, 200);
 });
+
+// Security review 2026-12-18, F5: a blocked channel played through another form of its link (no live/, LIVE/)
+test('a blocked channel stays blocked in every form of its link; its neighbours still play', async () => {
+  const { PassThrough } = require('stream');
+  const { createKidGuard, blockId } = require('../kids');
+  const H = 'prov.example:8080';
+  const list = `#EXTM3U\n#EXTINF:-1 group-title="Kids",Cartoons\nhttp://${H}/live/realu/realp/1.ts\n` +
+    `#EXTINF:-1 group-title="Kids",Scary Show\nhttp://${H}/live/realu/realp/2.ts\n`;
+  const guard = createKidGuard({
+    savedLogins: () => [{ mode: 'xtream', url: 'http://' + H, user: 'realu', pass: 'realp' }],
+    fetchRemote: (url, ok) => { const r = new PassThrough(); r.statusCode = 200; setImmediate(() => { ok(r); r.end(list); }); return { cancel() {} }; },
+    log() {}, logErr() {},
+  });
+  const kid = { kids: true, allow: ['Kids'], block: [`${H}/live/2`] };   // the player's key for "Scary Show"
+  for (const form of ['live/realu/realp/2.ts', 'realu/realp/2.ts', 'LIVE/realu/realp/2.ts', 'Live/realu/realp/2.m3u8', 'live/realu/realp/2'])
+    assert.equal(await guard.allowed(kid, `http://${H}/${form}`), false, form);
+  for (const form of ['live/realu/realp/1.ts', 'realu/realp/1.ts'])
+    assert.equal(await guard.allowed(kid, `http://${H}/${form}`), true, form);
+  assert.equal(blockId('PROV.example:8080/2'), blockId(`http://${H}/live/realu/realp/2.ts`));
+  assert.notEqual(blockId(`${H}/movie/2`), blockId(`${H}/live/2`), 'a movie with the same number is another channel');
+});

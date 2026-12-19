@@ -10,7 +10,8 @@
 // (…/live/<user>/<pass>/<id>.ts) or with username= and password=. settings.js then gives browsers stand-ins for
 // it, as for an Xtream login. Other kinds of tokens can't be recognised and stay as they are.
 //
-// Files: <id>.m3u (the sealed text) and <id>.json (sealed { at, name, channels, login: { host, user, pass } }).
+// Files: <id>.m3u (the sealed text) and <id>.json (sealed { at, name, channels, login: { host, user, pass } | null,
+// logins: every account found }).
 // Bounded: 32 MB a file, 20 files. A file no saved login points to any more is removed by `sweep`.
 const fs = require('fs');
 const path = require('path');
@@ -27,15 +28,20 @@ function uploadIdOf(link) {
 }
 
 /**
- * The provider login the channel links carry, if they carry one the same way: the most common
- * { host, user, pass } among links of the Xtream form or with username= and password=. Null when there is none.
+ * The provider accounts the channel links carry: every distinct { host, user, pass } among links of the Xtream
+ * form (…/[live/]<user>/<pass>/<id>) or with username= and password=, most used first (at most 100), and the
+ * main one: the account of a clear share of the links (2 or more links and 30% or more of all links; a list of one
+ * link: that link's). A free public list whose few Xtream-looking paths are each a different "account" has no main
+ * one (security review 2026-12-18, F6). Every account found still gets stand-ins (settings.js); only the main one is
+ * treated as the list's login.
  * @param {string} text
- * @returns {{ host: string, user: string, pass: string } | null}
+ * @returns {{ accounts: { host: string, user: string, pass: string, n: number }[], main: { host: string, user: string, pass: string } | null }}
  */
-function loginIn(text) {
+function accountsIn(text) {
   const counts = new Map();
-  let best = null;
+  let links = 0;
   for (const m of String(text).matchAll(/^\s*(https?:\/\/[^\s"'<>]+)/gim)) {
+    links++;
     let u;
     try { u = new URL(m[1]); } catch (e) { continue; }
     let user = u.searchParams.get('username'), pass = u.searchParams.get('password');
@@ -45,13 +51,47 @@ function loginIn(text) {
       try { user = decodeURIComponent(p[1]); pass = decodeURIComponent(p[2]); } catch (e) { continue; }
     }
     const key = JSON.stringify([u.host.toLowerCase(), user, pass]);
-    const n = (counts.get(key) || 0) + 1;
-    counts.set(key, n);
-    if (!best || n > best.n) best = { n, key };
+    counts.set(key, (counts.get(key) || 0) + 1);
   }
-  if (!best) return null;
-  const [host, user, pass] = JSON.parse(best.key);
-  return { host, user, pass };
+  const accounts = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 100)
+    .map(([key, n]) => { const [host, user, pass] = JSON.parse(key); return { host, user, pass, n }; });
+  const top = accounts[0];
+  const clear = top && (links === 1 ? top.n === 1 : top.n >= 2 && top.n >= 0.3 * links);
+  return { accounts, main: clear ? { host: top.host, user: top.user, pass: top.pass } : null };
+}
+
+/**
+ * The provider login the channel links carry, if they clearly carry one (accountsIn's main one), else null.
+ * @param {string} text
+ * @returns {{ host: string, user: string, pass: string } | null}
+ */
+function loginIn(text) { return accountsIn(text).main; }
+
+/**
+ * The login in one saved M3U link (security review 2026-12-18, F2), in any of the usual forms:
+ * username=/password=, user:pass@host, …/[live/]<user>/<pass>/<id>, or …/<word>/<user>/<pass>/<word>
+ * (e.g. /playlist/<user>/<pass>/m3u_plus). Null when none of them fits.
+ * @param {string} link
+ * @returns {{ host: string, user: string, pass: string } | null}
+ */
+function linkLoginIn(link) {
+  const found = loginIn(link);
+  if (found) return found;
+  let u;
+  try { u = new URL(String(link).trim()); } catch (e) { return null; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+  const host = u.host.toLowerCase();
+  const dec = x => { try { return decodeURIComponent(x); } catch (e) { return null; } };
+  if (u.username && u.password) {
+    const user = dec(u.username), pass = dec(u.password);
+    if (user && pass) return { host, user, pass };
+  }
+  const p = u.pathname.match(/^\/[^/]+\/([^/]+)\/([^/]+)\/[^/]*[a-z_][^/]*$/i);
+  if (p) {
+    const user = dec(p[1]), pass = dec(p[2]);
+    if (user && pass) return { host, user, pass };
+  }
+  return null;
 }
 
 /**
@@ -89,7 +129,17 @@ function createUploads({ dir, vault, writePrivate, log, logErr }) {
     for (const f of fs.readdirSync(dir)) {
       const m = /^([0-9a-f]{32})\.json$/.exec(f);
       if (!m) continue;
-      try { metas.set(m[1], JSON.parse(vault.open(fs.readFileSync(path.join(dir, f), 'utf8'), metaLabel(m[1])))); }
+      try {
+        const meta = JSON.parse(vault.open(fs.readFileSync(path.join(dir, f), 'utf8'), metaLabel(m[1])));
+        // Kept before every account was recorded (and before the main login needed a clear share): look again
+        if (!Array.isArray(meta.logins)) {
+          const found = accountsIn(vault.open(fs.readFileSync(textFile(m[1]), 'utf8'), textLabel(m[1])));
+          meta.login = found.main;
+          meta.logins = found.accounts.map(({ host, user, pass }) => ({ host, user, pass }));
+          writePrivate(path.join(dir, f), vault.seal(JSON.stringify(meta), metaLabel(m[1])));
+        }
+        metas.set(m[1], meta);
+      }
       catch (e) { logErr('[UPLOAD] could not open', f + ':', e.message); }
     }
   } catch (e) {}
@@ -105,11 +155,14 @@ function createUploads({ dir, vault, writePrivate, log, logErr }) {
     const text = body.toString('utf8').replace(/^\uFEFF/, '');
     const channels = checkPlaylist(text);
     const id = crypto.randomBytes(16).toString('hex');
-    const meta = { at: Date.now(), name: String(name || '').replace(/[^\w .()-]/g, '').slice(0, 80) || 'playlist.m3u', channels, login: loginIn(text) };
+    const found = accountsIn(text);
+    const meta = { at: Date.now(), name: String(name || '').replace(/[^\w .()-]/g, '').slice(0, 80) || 'playlist.m3u', channels,
+      login: found.main, logins: found.accounts.map(({ host, user, pass }) => ({ host, user, pass })) };
     await fs.promises.writeFile(textFile(id), vault.seal(text, textLabel(id)), { mode: 0o600 });
     writePrivate(metaFile(id), vault.seal(JSON.stringify(meta), metaLabel(id)));
     metas.set(id, meta);
-    log('[UPLOAD] kept a playlist:', channels, 'channels' + (meta.login ? ', login found in its links' : ''));
+    log('[UPLOAD] kept a playlist:', channels, 'channels' + (meta.login ? ', login found in its links' : '') +
+      (meta.logins.length > (meta.login ? 1 : 0) ? `, ${meta.logins.length} account(s) masked` : ''));
     return { id, channels, login: !!meta.login };
   }
   /** The playlist's text; rejects with code ENOENT when it isn't kept (any more) */
@@ -146,13 +199,20 @@ function createUploads({ dir, vault, writePrivate, log, logErr }) {
     for (const [id, m] of [...metas]) if (!keep.has(id) && Date.now() - m.at > minAgeMs && await remove(id)) n++;
     return n;
   }
-  /** Every kept playlist's link and login (those with one), saved as a login yet or not */
+  /**
+   * Every account in every kept playlist's links, saved as a login yet or not. main: the list's own login; the
+   * others (a second account, or a chance match in a public list) get stand-ins only in links to their own host.
+   */
   function logins() {
     const out = [];
-    for (const [id, m] of metas) if (m.login) out.push({ link: 'upload:' + id, login: m.login });
+    for (const [id, m] of metas) {
+      const same = (a, b) => !!(a && b && a.host === b.host && a.user === b.user && a.pass === b.pass);
+      if (m.login) out.push({ link: 'upload:' + id, login: m.login, main: true });
+      for (const l of m.logins || []) if (!same(l, m.login)) out.push({ link: 'upload:' + id, login: l, main: false });
+    }
     return out;
   }
   return { save, read, remove, loginOf, info, sweep, logins, has: link => metas.has(uploadIdOf(link) || '') };
 }
 
-module.exports = { createUploads, uploadIdOf, loginIn, checkPlaylist, MAX_BYTES, MAX_FILES };
+module.exports = { createUploads, uploadIdOf, loginIn, accountsIn, linkLoginIn, checkPlaylist, MAX_BYTES, MAX_FILES };

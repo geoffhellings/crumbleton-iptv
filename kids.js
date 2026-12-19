@@ -34,6 +34,24 @@ function playerKey(link) {
   return String(link);
 }
 
+// A blocked channel's identity: host|type|id, from a player key (host/[type/]id) or a link. Any form of the same
+// channel's link (with or without live/, any letter case, any extension) gives the same identity, so another form
+// can't get past a block (security review 2026-12-18, F5). Anything else stays as it is.
+function blockId(k) {
+  const s = String(k || '');
+  const m = /^([^/:]+(?::\d+)?)\/(?:(live|movie|series)\/)?(\d+)$/i.exec(s);
+  if (m) return [m[1].toLowerCase(), (m[2] || 'live').toLowerCase(), m[3]].join('|');
+  const c = chanKey(s);
+  if (c.startsWith('x|')) { const [, host, , type, id] = c.split('|'); return [host, type, id].join('|'); }
+  return s;
+}
+function isBlocked(person, link) {
+  const block = person.block || [];
+  if (!block.length) return false;
+  const id = blockId(link), key = playerKey(link);
+  return block.some(b => b === key || blockId(b) === id);
+}
+
 // #EXTINF:-1 tvg-id="…" group-title="US Locals",KMGH ABC  +  the link on the next line
 // Line by line, so a big list is never held whole: only the map (group and name per channel) is kept
 function playlistParser(maxChannels = 300000) {
@@ -128,11 +146,11 @@ function createKidGuard({ fetchRemote, savedLogins, log, logErr }) {
     const c = await channelOf(link);
     if (!c) return false;
     if (isAdult(c.group) || isAdult(c.name)) return false;
-    if ((person.block || []).includes(playerKey(link))) return false;   // a single channel an admin blocked
+    if (isBlocked(person, link)) return false;   // a single channel an admin blocked, in any form of its link
     return (person.allow || []).includes(c.group);
   }
 
   return { allowed, channelOf };
 }
 
-module.exports = { createKidGuard, isAdult, chanKey, parsePlaylist, playerKey };
+module.exports = { createKidGuard, isAdult, chanKey, parsePlaylist, playerKey, blockId };

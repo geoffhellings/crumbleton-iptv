@@ -29,3 +29,27 @@ test('switched off: two screens on one channel open two connections and count as
   for (const ts of ['tsoffAAAAAAAAAAAAAAA', 'tsoffCCCCCCCCCCCCCCC']) await fetch(`${px.base}/timeshift/end?ts=${ts}`, { method: 'POST' });
   await waitFor(() => prov.open.size === 0);
 });
+
+// RELIABILITY.md stage 4 fallback: without sharing, a second recording of the same channel can't join the first. At a
+// limit of 1 it waits for the first to end (no second connection, no skipped recording), then starts and says so.
+test('switched off: an overlapping recording of the same channel waits for the first, never a second connection', async (t) => {
+  const prov = await fakeProvider(), px = await loadProxy({ SHARE_STREAMS: 'off', RECORD_DIR: require('./helpers').tempDataDir(), RECORD_MIN_FREE_GB: '0' });
+  t.after(() => { px.getRecorder().shutdown(); px.server.close(); px.server.closeAllConnections(); prov.close(); prov.closeAllConnections(); });
+  const live = `${prov.base}/vid/live.ts`;
+  await fetch(`${px.base}/streams/limit?url=${q(live)}&max=1`, { method: 'POST' });
+  const post = (p, body) => fetch(px.base + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const jobOf = async id => (await (await fetch(px.base + '/recordings')).json()).list.find(j => j.id === id);
+  const now = Math.floor(Date.now() / 1000);
+  const a = (await (await post('/recordings', { url: live, ch: 'Test', title: 'First', now: true, e: now + 600, max: 1 })).json()).job;
+  await waitFor(async () => (await jobOf(a.id)).bytes > 0);
+  const b = (await (await post('/recordings', { url: live, ch: 'Test', title: 'Second', s: now, e: now + 1200, max: 1 })).json()).job;
+  px.getRecorder().tick(); px.getRecorder().tick();
+  assert.equal((await jobOf(b.id)).status, 'scheduled', 'waits, not missed');
+  assert.equal(prov.open.size, 1, 'no second connection over the limit');
+  await post(`/recordings/stop?id=${a.id}`);
+  px.getRecorder().tick();
+  await waitFor(async () => (await jobOf(b.id)).status === 'recording');
+  await waitFor(() => prov.open.size === 1);
+  await post(`/recordings/stop?id=${b.id}`);
+  await waitFor(() => prov.open.size === 0);
+});

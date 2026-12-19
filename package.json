@@ -1,12 +1,13 @@
 {
   "name": "crumbelton-proxy",
-  "version": "23.0.0",
+  "version": "24.0.0",
   "description": "CRUMBELTON local IPTV proxy server",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "test": "node --test tests/*.test.js",
-    "test:browser": "node --test --test-concurrency=1 tests/browser/*.test.js"
+    "test:browser": "node --test --test-concurrency=1 tests/browser/*.test.js",
+    "test:endurance": "node tools/endurance.js"
   },
   "keywords": [
     "iptv",

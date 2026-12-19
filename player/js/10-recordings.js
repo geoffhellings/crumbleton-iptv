@@ -504,9 +504,11 @@ async function saveLimit() {
 function limitDone() { if (settingsOpen()) { closeModal(); renderSetRec(); } else openRecordings(); }
 async function toggleKeepRec(btn) {
   const id = btn.dataset.id, on = btn.getAttribute('aria-pressed') !== 'true';
-  let ok = false;
-  try { ok = (await fetch(`${PROXY}/recordings/keep?id=${encodeURIComponent(id)}&on=${on ? 1 : 0}`, { method: 'POST' })).ok; } catch {}
-  if (!ok) { toast('Can’t reach the proxy', 3000); return; }
+  let r;
+  try { r = await fetch(`${PROXY}/recordings/keep?id=${encodeURIComponent(id)}&on=${on ? 1 : 0}`, { method: 'POST' }); } catch {}
+  if (!r) { toast('Can’t reach the proxy', 3000); return; }
+  // (refused, e.g. taking Keep off a recording another profile has too: the server says why)
+  if (!r.ok) { const d = await r.json().catch(() => ({})); toast(d.error || `Can’t change it (HTTP ${r.status})`, 4000); return; }
   toast(on ? 'Kept: never deleted to make room' : 'No longer kept: may be deleted when storage is full', 3000);
   refreshRecs();
 }
@@ -629,8 +631,8 @@ async function setExtend(mins, force) {
     d = await r.json().catch(() => ({}));
   } catch { toast('Can’t reach the proxy', 4000); return; }
   if (r.ok) {
-    const moved = (d.moved || []).map(m => `${m.other ? 'the next recording on that channel' : m.title} now starts ${fmtTime(m.start)}`);
-    toast(`${d.job.title} now ends ${fmtTime(d.job.end)}` + (moved.length ? ` · ${moved.join(' · ')}` : ''), 5000);
+    // (other recordings never move: one of the same channel overlaps it on a shared connection)
+    toast(`${d.job.title} now ends ${fmtTime(d.job.end)}`, 5000);
     const i = (state.recs || []).findIndex(x => x.id === id);
     if (i >= 0) state.recs[i] = Object.assign({}, state.recs[i], d.job);   // the new end at once; refreshRecs brings the rest
     extendDone();

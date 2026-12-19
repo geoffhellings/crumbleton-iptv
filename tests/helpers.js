@@ -19,6 +19,13 @@ function fakeProvider() {
     if (p === '/get.php') {
       res.writeHead(200, { 'Content-Type': 'application/x-mpegurl' });
       res.end(`#EXTM3U\n#EXTINF:-1 tvg-id="kmgh.us" group-title="US Locals",KMGH ABC\nhttp://${req.headers.host}/live/${USER}/${PASS}/1.ts\n`);
+    } else if (p === '/get-text.php' || p === '/get-tvg.php') {
+      // a channel list whose first line names the guide with the login (url-tvg), as many panels send it:
+      // as plain text (relayed byte for byte) or as a playlist type (the HLS rewrite) (security review 2026-12-18, F1)
+      res.writeHead(200, { 'Content-Type': p === '/get-text.php' ? 'text/plain; charset=utf-8' : 'application/x-mpegurl' });
+      res.end(`#EXTM3U url-tvg="http://${req.headers.host}/xmltv.php?username=${USER}&password=${PASS}"\n` +
+        `#EXTINF:-1 tvg-logo="http://${req.headers.host}/images/${USER}/${PASS}/kmgh.png" group-title="US Locals",KMGH ABC\n` +
+        `http://${req.headers.host}/live/${USER}/${PASS}/1.ts\n`);
     } else if (p === '/tuner/get.php') {
       // the Plex tuner's channel list: locals (one with small-capital tags and a number), a hostile name,
       // an HLS-only channel, a favourite in another category and one that isn't chosen

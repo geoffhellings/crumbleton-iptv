@@ -194,3 +194,65 @@ test('the store: kept across a restart, sealed to its own key, bounded, swept wh
   for (let i = 1; i < 20; i++) await b.save(Buffer.from(fileText()), 'n.m3u');
   await assert.rejects(b.save(Buffer.from(fileText()), 'over.m3u'), /already keeps 20/);
 });
+
+// Security review 2026-12-18, F6: only the commonest account in an upload got stand-ins, and in a free public list
+// a chance Xtream-looking path counted as "the login"
+test('every account in an uploaded list gets stand-ins; a public list has no login, and its links still work', async () => {
+  const http = require('http');
+  const seen = [];
+  const other = http.createServer((req, res) => { seen.push(req.url); res.writeHead(200, { 'Content-Type': 'video/mp2t' }); res.end(Buffer.alloc(188, 0x47)); });
+  await new Promise(r => other.listen(0, '127.0.0.1', r));
+  const otherBase = `http://127.0.0.1:${other.address().port}`;
+  try {
+    // a free public list: links on many hosts with tokens, and four Xtream-looking paths, each a different "account"
+    const lines = ['#EXTM3U'];
+    for (let i = 0; i < 12; i++) lines.push(`#EXTINF:-1 group-title="Free",Free ${i}`, `https://fast${i}.example/channel/${i}/master.m3u8?token=t${i}&ads=1`);
+    lines.push('#EXTINF:-1 group-title="Free",Odd 1', 'http://pub1.example/live/aa1/bb1secret/101.ts');
+    lines.push('#EXTINF:-1 group-title="Free",Odd 2', 'http://pub2.example/aa2/bb2secret/102');
+    lines.push('#EXTINF:-1 group-title="Free",Odd 3', `${otherBase}/live/fu9/fp9secret/7.ts`);
+    lines.push('#EXTINF:-1 group-title="Free",Odd 4', 'http://pub4.example/hls/fp9secret/9.ts');
+    lines.push('#EXTINF:-1 group-title="Free",Same word elsewhere', 'https://cdn.example/fu9/list/index.m3u8?token=x');
+    const up = await (await upload(admin, lines.join('\n') + '\n')).json();
+    assert.equal(up.login, false, 'a public list has no login');
+    const list = await (await get(viewer, `/playlist?url=${q(up.link)}`)).text();
+    for (const secret of ['bb1secret', 'bb2secret', 'fp9secret']) assert.ok(!list.includes(secret), `${secret} reached a screen`);
+    assert.ok(list.includes('https://cdn.example/fu9/list/index.m3u8?token=x'), 'a link on another host is left alone');
+    assert.ok(list.includes('https://fast3.example/channel/3/master.m3u8?token=t3&ads=1'));
+    // a masked link still plays: the proxy puts the real values back for that link's own host
+    const masked = list.split('\n').find(l => l.startsWith(otherBase));
+    assert.ok(masked && !masked.includes('fu9/'), masked);
+    assert.equal(await playStatus(viewer, masked, 'publicodd001'), 200);
+    assert.ok(await waitFor(() => seen.length > 0));
+    assert.equal(seen[0], '/live/fu9/fp9secret/7.ts');
+
+    // a list with two accounts on one provider: both are masked
+    const two = ['#EXTM3U',
+      '#EXTINF:-1 group-title="US Locals",KMGH ABC', live(1),
+      '#EXTINF:-1 group-title="US Locals",KUSA NBC', live(2),
+      '#EXTINF:-1 group-title="US Locals",KCNC CBS', `${prov.base}/live/second-user/second-pass-99/3.ts`].join('\n') + '\n';
+    const up2 = await (await upload(admin, two)).json();
+    assert.equal(up2.login, true);
+    const list2 = await (await get(viewer, `/playlist?url=${q(up2.link)}`)).text();
+    for (const secret of [USER, PASS, 'second-user', 'second-pass-99']) assert.ok(!list2.includes(secret), `${secret} reached a screen`);
+  } finally { other.close(); other.closeAllConnections(); }
+});
+
+test('a playlist kept before every account was recorded is looked at again on start', async () => {
+  const dir = path.join(tempDataDir(), 'playlists');
+  const vault = createVault(Buffer.alloc(32, 9));
+  const quiet = { log() {}, logErr() {} };
+  const writePrivate = (f, t) => fs.writeFileSync(f, t, { mode: 0o600 });
+  const a = createUploads({ dir, vault, writePrivate, ...quiet });
+  const text = '#EXTM3U\n' + ['http://p1.example/live/a1/b1/1.ts', 'http://p2.example/a2/b2/2', 'https://f.example/x.m3u8?token=1', 'https://g.example/y.m3u8']
+    .map((l, i) => `#EXTINF:-1,C${i}\n${l}`).join('\n') + '\n';
+  const kept = await a.save(Buffer.from(text), 'public.m3u');
+  // as an older proxy wrote it: one "login" (a chance match), no list of accounts
+  const metaFile = path.join(dir, kept.id + '.json');
+  const meta = JSON.parse(vault.open(fs.readFileSync(metaFile, 'utf8'), 'playlist-meta|' + kept.id));
+  meta.login = { host: 'p1.example', user: 'a1', pass: 'b1' };
+  delete meta.logins;
+  fs.writeFileSync(metaFile, vault.seal(JSON.stringify(meta), 'playlist-meta|' + kept.id));
+  const b = createUploads({ dir, vault, writePrivate, ...quiet });   // started again
+  assert.equal(b.loginOf('upload:' + kept.id), null, 'no clear login');
+  assert.deepEqual(b.logins().map(x => [x.login.host, x.main]).sort(), [['p1.example', false], ['p2.example', false]]);
+});

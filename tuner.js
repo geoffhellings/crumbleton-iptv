@@ -6,6 +6,7 @@
 'use strict';
 const crypto = require('crypto');
 const path = require('path');
+const os = require('os');
 const fs = require('fs');
 const net = require('net');
 const { isPrivateIP } = require('./upstream');
@@ -167,6 +168,24 @@ function m3uReader() {
  * @param {Function} o.log
  * @param {Function} o.logErr
  */
+// The first address of each of this machine's own IPv4 networks. In Docker that is the network's gateway, the
+// host itself, and a connection to a port published on the host (127.0.0.1:5004:5004) arrives from it. Other
+// containers on a shared network (Traefik's) arrive from their own addresses, so they don't pass.
+function ownGateways() {
+  const out = new Set();
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const a of list || []) {
+      if ((a.family !== 'IPv4' && a.family !== 4) || a.internal || !a.netmask) continue;
+      const ip = a.address.split('.').map(Number), mask = a.netmask.split('.').map(Number);
+      const first = ip.map((b, i) => b & mask[i]);
+      first[3] += 1;
+      if (first.join('.') !== a.address) out.add(first.join('.'));
+    }
+  }
+  return out;
+}
+const isLoopback = addr => addr === '::1' || /^127\./.test(addr);
+
 function createTuner(o) {
   const FILE = path.join(o.dataDir, 'tuner.json');
   /** @type {TunerSettings} */
@@ -443,14 +462,31 @@ function createTuner(o) {
     ownsPlay: () => true, logErr: o.logErr,
   });
 
+  const clients = new Set((o.clients || []).map(a => String(a).trim()).filter(Boolean));
+  let gatewayCache = null, gatewayAt = 0;
+  const gateways = o.gateways || (() => {
+    if (!gatewayCache || Date.now() - gatewayAt > 60000) { gatewayCache = ownGateways(); gatewayAt = Date.now(); }
+    return gatewayCache;
+  });
+
   function handle(req, res) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; sandbox");
     // Only Plex, by the loopback address: a web page on the server pointing its own name at 127.0.0.1 (DNS
     // rebinding) has the wrong Host, and a page's request carries Origin / Sec-Fetch-Site
+    // and only from this machine: the caller's own address, not just the Host it names, which anything able to reach
+    // the port could forge (security review 2026-12-18, F7): loopback, the host through a published port (its gateway
+    // address, see ownGateways), or an address in TUNER_CLIENTS
     const port = req.socket.localPort;
     const host = String(req.headers.host || '').toLowerCase();
     const site = req.headers['sec-fetch-site'];
+    const from = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+    if (!(isLoopback(from) || clients.has(from) || gateways().has(from))) {
+      o.logErr('[TUNER] refused a request from', from || '?', '(not this machine; add it to TUNER_CLIENTS if it is Plex)');
+      res.writeHead(403, { 'Content-Type': 'text/plain' });
+      res.end('Forbidden');
+      return;
+    }
     if (![`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`].includes(host) ||
         req.headers.origin || (site && site !== 'none')) {
       o.logErr('[TUNER] refused a request that wasn’t from Plex on this machine:', host || '?');

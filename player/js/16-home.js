@@ -124,15 +124,48 @@ function homeGreeting() {
   return me ? `${part}, ${esc(me.name)}` : part;
 }
 function homeDate() { return new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }); }
+// ── Redrawing without losing your place (RELIABILITY.md stage 5) ──
+// Both Homes redraw every minute (titles and minutes left move on). homeKeep notes what had focus inside box, by what it
+// does (its data-click: the channel, show start or recording, plus data-id), the section it is in and its place there,
+// and the scroll position; homeRestore puts focus back on that card wherever it moved in its section, else on the card
+// now in its place (or the section's last), else on the same card in another section, else on the first card. Focus that was outside box (the top bar, a menu, a dialog)
+// is never touched, and nothing is moved when something else took focus meanwhile.
+function homeKeep(box) {
+  const el = document.activeElement;
+  const keep = { top: box.scrollTop, focus: null };
+  if (!el || el === document.body || !box.contains(el)) return keep;
+  const sec = el.closest('.hm-sec');
+  keep.focus = { act: el.getAttribute('data-click') || '', id: el.dataset.id || '', sec: sec ? sec.dataset.sec : '',
+    at: sec ? [...sec.querySelectorAll('.hm-card')].indexOf(el) : -1 };
+  return keep;
+}
+function homeRestore(box, keep) {
+  box.scrollTop = keep.top;
+  const k = keep.focus, now = document.activeElement;
+  if (!k || (now && now !== document.body && !box.contains(now))) return;
+  // the same card in its section; else the card now in its place there; else the same card in another section
+  // (a channel is often in Favourites and Recent alike); else the first card
+  const sameIn = root => [...root.querySelectorAll('[data-click]')].find(e => k.act && e.getAttribute('data-click') === k.act && (e.dataset.id || '') === k.id);
+  const sec = k.sec ? [...box.querySelectorAll('.hm-sec')].find(x => x.dataset.sec === k.sec) : null;
+  let el = sec ? sameIn(sec) : null;
+  if (!el && sec) {
+    const cards = sec.querySelectorAll('.hm-card');
+    if (cards.length) el = cards[Math.min(Math.max(k.at, 0), cards.length - 1)];
+  }
+  if (!el) el = sameIn(box) || box.querySelector('.hm-card') || box.querySelector('button');
+  if (el) el.focus({ preventScroll: true });
+}
 function renderHome() {
   const box = document.getElementById('home-main');
   if (!box || !homeOpen()) return;
+  const keep = homeKeep(box);
   const secs = homeSectionsHtml();
   const hello = homeGreeting();
   box.innerHTML = `<div class="hm-head"><h1>${hello}</h1><span class="hm-date">${esc(homeDate())}</span>
       <button class="secondary hm-btn" data-click="openHomeCustomize()">${ic('sliders', 'sm')} Customize</button>
       <button class="primary hm-btn" data-click="closeHome()" title="Close Home (O or Esc)">Back to TV</button></div>
     ${secs || `<p class="hm-empty">${homePrefs().hidden.length === HOME_SECTIONS.length ? 'Every section is hidden. Customize brings them back.' : HOME_NOTHING}</p>`}`;
+  homeRestore(box, keep);
   if (typeof tickClock === 'function') tickClock();
   const side = document.getElementById('home-side-name');
   if (side) {
@@ -207,14 +240,13 @@ function setIdle(on) {
 function renderIdleHome() {
   const box = document.getElementById('idle-home');
   if (!box || !nothingPlaying() || document.getElementById('app').style.display !== 'flex') return;
-  const keep = box.contains(document.activeElement) && document.activeElement.closest('.hm-card');
-  const keepAt = keep ? [...box.querySelectorAll('.hm-card')].indexOf(keep) : -1;
+  const keep = homeKeep(box);
   const secs = homeSectionsHtml(IDLE_MAX);
   box.innerHTML = `<div class="ih-head"><h1>${homeGreeting()}</h1><span class="ih-date">${esc(homeDate())}</span></div>
     <p class="ih-hint"><span class="full-only">Pick a channel · ↑ ↓ to change · type a number to jump · O for all of Home</span><span class="simple-only">Click a channel on the left to watch it, or open the TV Guide at the top.</span></p>
     ${secs || `<p class="hm-empty">${HOME_NOTHING}</p>`}`;
   document.getElementById('player-idle').classList.toggle('has-home', true);
-  if (keepAt >= 0) { const c = box.querySelectorAll('.hm-card')[keepAt]; if (c) c.focus({ preventScroll: true }); }
+  homeRestore(box, keep);
 }
 setInterval(() => { if (nothingPlaying() && !document.hidden) renderIdleHome(); }, 60000);   // on-now titles and minutes left move on
 

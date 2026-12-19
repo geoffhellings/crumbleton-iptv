@@ -11,6 +11,7 @@
 const fs = require('fs');
 const path = require('path');
 const { createIndexer } = require('./recorder');
+const { looksLikeText } = require('./upstream');
 
 const IDLE_MS = 60 * 1000;           // no live viewer and nobody asking for pieces: end
 const SLOW_CLIENT = 16 * 1024 * 1024; // a live viewer this far behind (paused page) is dropped; it reconnects
@@ -54,7 +55,7 @@ function createTimeshift(o) {
     s.subs.add(res);
     if (res.socket) res.socket.setTimeout(0);
     res.on('close', () => { s.subs.delete(res); s.until = Date.now() + IDLE_MS; });
-    if (s.remote && !res.headersSent) { res.writeHead(200, { 'Content-Type': 'video/mp2t', 'Cache-Control': 'no-cache' }); res.flushHeaders(); }
+    if (s.remote && s.started && !res.headersSent) { res.writeHead(200, { 'Content-Type': 'video/mp2t', 'Cache-Control': 'no-cache' }); res.flushHeaders(); }
   }
   function failSubs(s, code, msg) {
     for (const r of s.subs) {
@@ -96,10 +97,33 @@ function createTimeshift(o) {
       s.remote = remote;
       if (s.everConnected) s.ix.reconnect();   // the next piece is marked as a jump
       s.everConnected = true;
-      for (const r of s.subs) if (!r.headersSent) { r.writeHead(200, { 'Content-Type': 'video/mp2t', 'Cache-Control': 'no-cache' }); r.flushHeaders(); }
-      remote.on('data', c => onData(s, c));
+      // A text answer (account info, a channel list) isn't a stream, and may echo the provider login: nothing is kept,
+      // and the viewers get the ordinary relay, which gives stand-ins (security review 2026-12-18, F1)
+      let gotFirst = false;
+      remote.once('data', first => {
+        gotFirst = true;
+        if (s.remote !== remote) return;
+        if (looksLikeText(first)) {
+          remote.destroy();
+          const subs = [...s.subs];
+          end(s.tsid, 'not a stream');
+          for (const r of subs) {
+            if (r.destroyed) continue;
+            if (r.headersSent || !s.hooks.fallback) r.destroy(); else s.hooks.fallback(r);
+          }
+          return;
+        }
+        for (const r of s.subs) if (!r.headersSent) { r.writeHead(200, { 'Content-Type': 'video/mp2t', 'Cache-Control': 'no-cache' }); r.flushHeaders(); }
+        s.started = true;
+        onData(s, first);
+        remote.on('data', c => onData(s, c));
+      });
       remote.on('error', err => logErr('[REWIND REMOTE ERROR]', err.message));
-      remote.on('close', () => { if (s.remote === remote) dropped(s, false); });
+      remote.on('close', () => {
+        if (s.remote !== remote) return;
+        if (!gotFirst) failSubs(s, 502, 'The provider sent no stream');   // nothing came: never an empty 200
+        dropped(s, false);
+      });
     }, err => {
       s.connecting = false;
       logErr('[REWIND ERROR]', err.message);

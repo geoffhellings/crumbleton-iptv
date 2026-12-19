@@ -30,6 +30,7 @@ const list = value => String(value || '').split(',').map(item => item.trim()).fi
  * @property {string} SIGNIN_HEADER      header a trusted proxy's sign-in (oauth2-proxy) fills with the account; '' = off
  * @property {number} TUNER_PORT         the Plex tuner's port (0 = no tuner)
  * @property {string} TUNER_HOST         where the tuner listens (default: HOST)
+ * @property {string[]} TUNER_CLIENTS    more addresses that may use the tuner (default: only this machine)
  * @property {string} SOUND_FIX          'auto': convert Dolby Digital sound with ffmpeg for browsers that can't play it; 'off'
  * @property {string} SHARE_STREAMS      'on' (default): screens and recordings on the same channel share one provider connection; 'off'
  */
@@ -65,6 +66,8 @@ function readConfig(env, appDir) {
     // The Plex tuner (tuner.js): its own port; the server publishes it on 127.0.0.1 only
     TUNER_PORT: Number(env.TUNER_PORT) || 0,
     TUNER_HOST: env.TUNER_HOST || env.HOST || '127.0.0.1',
+    // Extra addresses allowed to use the tuner besides this machine (loopback and Docker's gateway), comma separated
+    TUNER_CLIENTS: list(env.TUNER_CLIENTS),
     // Dolby Digital sound (soundfix.js, docs/design/nbc-sound.md): off unless set to auto
     SOUND_FIX: (env.SOUND_FIX || 'off').trim().toLowerCase(),
     // Stream sharing (channelhub.js): on unless set to off

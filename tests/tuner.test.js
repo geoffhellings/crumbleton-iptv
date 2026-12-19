@@ -169,3 +169,23 @@ test('the tuner’s settings are for admins (and screens without the PIN get not
   assert.equal((await fetch(`${px.base}/tuner/settings`)).status, 401);
   assert.equal((await fetch(`${px.base}/tuner/settings`, { headers: { Cookie: cookie, 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
 });
+
+// Security review 2026-12-18, F7: the Host header was the only lock, and anything that could reach the port
+// (another container on a shared Docker network) could send Host: 127.0.0.1
+test('the tuner answers only this machine: loopback, the Docker gateway or TUNER_CLIENTS, whatever Host is sent', async () => {
+  const { createTuner } = require('../tuner');
+  const t = createTuner({
+    dataDir: require('./helpers').tempDataDir(), savedLogins: () => [], loginId: () => '', playlistUrlOf: () => '', guideUrlOf: () => '',
+    fetchRemote: () => ({ cancel() {} }), getGuide: () => Promise.reject(new Error('none')),
+    log() {}, logErr() {}, clients: ['192.0.2.50'], gateways: () => new Set(['172.18.0.1']),
+  });
+  const ask = from => new Promise(resolve => {
+    const req = { method: 'GET', url: '/discover.json', headers: { host: '127.0.0.1:5004' }, socket: { localPort: 5004, remoteAddress: from }, on() {} };
+    const res = { setHeader() {}, writeHead(code) { this.code = code; return this; }, end() { resolve(this.code); }, on() {}, headersSent: false };
+    t.handle(req, res);
+  });
+  assert.equal(await ask('172.18.0.7'), 403, 'another container on the network');
+  assert.equal(await ask('192.168.1.20'), 403, 'another machine');
+  assert.equal(await ask('::ffff:10.0.0.9'), 403);
+  for (const from of ['127.0.0.1', '::1', '::ffff:127.0.0.1', '172.18.0.1', '192.0.2.50']) assert.notEqual(await ask(from), 403, from);   // past the gate (the tuner itself is off here)
+});

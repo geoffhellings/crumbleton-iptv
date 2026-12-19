@@ -37,9 +37,9 @@ const { uploadIdOf } = require('./uploads');
 
 const config = require('./config').readConfig(process.env, __dirname);
 const { PORT, HOST, ALLOW_PRIVATE, PIN, ADMIN_PIN, MAX_STREAMS, DATA_DIR, SETTINGS_FILE, SESSIONS_FILE, KEY_FILE,
-  RECORD_DIR, RECORD_MIN_FREE_GB, TRUST_PROXY, TRUSTED_PROXIES, ALLOWED_HOSTS, ADMIN_MS, TUNER_PORT, TUNER_HOST } = config;
+  RECORD_DIR, RECORD_MIN_FREE_GB, TRUST_PROXY, TRUSTED_PROXIES, ALLOWED_HOSTS, ADMIN_MS, TUNER_PORT, TUNER_HOST, TUNER_CLIENTS } = config;
 const PLAYER_FILE = path.join(__dirname, 'player.html');
-const VERSION = 23;   // keep package.json "version" in step (a test checks)
+const VERSION = 24;   // keep package.json "version" in step (a test checks)
 const providers = require('./providers').createProviders({ setting: config.PROVIDER_HOSTS, host: HOST, dataDir: DATA_DIR,
   savedLogins: () => savedLogins(), log: (...a) => log(...a), logErr: (...a) => logErr(...a), writePrivate: (...a) => writePrivate(...a) });
 const { knownProviderLink, learnHost, learnFromText } = providers;
@@ -70,7 +70,7 @@ try { fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 }); fs.chmodSync(DAT
 const { lockDown, writePrivate } = require('./files');
 const lockDownAll = () => require('./files').lockDownAll(DATA_DIR);
 
-const { isPrivateIP, ipv6Groups } = require('./upstream');
+const { isPrivateIP, ipv6Groups, looksLikeText } = require('./upstream');
 const upstream = require('./upstream').createUpstream({ allowPrivate: ALLOW_PRIVATE, providers, log, logErr });
 // Uploaded M3U playlists (uploads.js): kept sealed in DATA_DIR/playlists; a saved login's link "upload:<id>" names one
 const uploads = require('./uploads').createUploads({ dir: path.join(DATA_DIR, 'playlists'), vault, writePrivate, log, logErr });
@@ -193,9 +193,10 @@ function relayLines(res, targetUrl, contentType, maxBytes, standIns, how = {}) {
       rest = text.slice(cut);
       if (rest.length > 1024 * 1024) { remote.destroy(); res.destroy(); return; }   // a "line" of a megabyte isn't a playlist
       if (cut && learn) learnFromText(text.slice(0, cut));
+      if (cut) learnFrom(targetUrl, text.slice(0, cut));   // accounts in a saved M3U link's channels get stand-ins first (F2)
       if (cut && !res.write(standIns ? standInText(text.slice(0, cut)) : text.slice(0, cut))) { remote.pause(); res.once('drain', () => remote.resume()); }
     });
-    remote.on('end', () => { if (rest && learn) learnFromText(rest); res.end(rest ? (standIns ? standInText(rest) : rest) : undefined); });
+    remote.on('end', () => { if (rest && learn) learnFromText(rest); if (rest) learnFrom(targetUrl, rest); res.end(rest ? (standIns ? standInText(rest) : rest) : undefined); });
     remote.on('error', () => res.destroy());
   }, (err) => {
     logErr('[FETCH ERROR]', err.message);
@@ -529,7 +530,10 @@ function userTag(user) { return user ? 'u' + crypto.createHash('sha256').update(
 // count against itself.
 const HLS_LEASE_MS = 30 * 1000;
 const plays = new Map();   // sid → { key, open, until }
-const validSid = s => typeof s === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(s);
+// A playback id a screen sends. The proxy's own ids (recordings rec-, rewind copies ts-, the Plex tuner plex-, shared
+// connections hub-, old pages anon-) are never a screen's: a screen naming one could ride its slot (security review
+// 2026-12-18, F4)
+const validSid = s => typeof s === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(s) && !/^(rec|ts|plex|hub|anon)-/i.test(s);
 // Plays reading one shared provider connection (channelhub.js) count once
 function inUse(key, exceptSid) {
   const now = Date.now(), conns = new Set(); let n = 0;
@@ -634,7 +638,7 @@ function waitForSlot(key, max, sid, cb, url) {
 
 const sharedSettings = require('./settings').createSettings({ pin: PIN, file: SETTINGS_FILE, vault, people,
   personOf: (...a) => personOf(...a), canManage: (...a) => canManage(...a), log, logErr, writePrivate, lockDown, uploads });
-const { settings, savedLogins, realLinks, standInText, seesLogins, bucketFor, adoptSharedSettings, saveSettings, handleSettings } = sharedSettings;
+const { settings, savedLogins, realLinks, standInText, learnFrom, seesLogins, bucketFor, adoptSharedSettings, saveSettings, handleSettings } = sharedSettings;
 lockDownAll();
 
 // ── The Plex tuner (tuner.js): its own listener on TUNER_PORT, off unless set ──
@@ -647,7 +651,7 @@ const loginId = login => {
   }
 };
 const tuner = require('./tuner').createTuner({
-  dataDir: DATA_DIR, savedLogins, loginId,
+  dataDir: DATA_DIR, savedLogins, loginId, clients: TUNER_CLIENTS,
   playlistUrlOf: l => l.mode === 'xtream'
     ? `${l.url}/get.php?username=${encodeURIComponent(l.user)}&password=${encodeURIComponent(l.pass)}&type=m3u_plus&output=ts` : l.url,
   guideUrlOf: l => l.mode === 'xtream'
@@ -1095,6 +1099,8 @@ function handleStream({ req, res, query }) {
   const isChannel = query.max !== undefined;
   let targetUrl = unwrapProxy(query.url);
   if (!targetUrl) { res.writeHead(400); res.end('Missing url'); return; }
+  // An uploaded playlist is a channel list, never a stream: it is read through /playlist, which gives stand-ins
+  if (uploadIdOf(targetUrl)) { res.writeHead(400, { 'Content-Type': 'text/plain' }); res.end('Not a stream'); return; }
   if (!isChannel && shownLinks.has(targetUrl)) targetUrl = shownLinks.get(targetUrl);   // a piece shown with stand-ins
   const key = accountKey(targetUrl);
   const max = isChannel ? streamsAllowed(req, key, query.max) : 0;
@@ -1166,6 +1172,14 @@ function handleStream({ req, res, query }) {
     }
     // Older player pages send no sid: give the request its own
     const playId = sid || 'anon-' + crypto.randomBytes(8).toString('hex');
+    // One playback id is one channel: a request for another link under the same id ends what that id still has
+    // open, so the stream count can't hide extra provider connections behind one id (security review 2026-12-18, F4)
+    const prev = plays.get(playId);
+    if (prev && prev.link && prev.link !== targetUrl && (prev.open > 0 || prev.until > Date.now())) {
+      log('[STREAM] the same playback id asked for another channel: ending its old one');
+      prev.until = 0;
+      for (const r of [...prev.conns]) r.destroy();
+    }
     waitForSlot(key, max, playId, ok => {
       if (res.destroyed) return;
       if (!ok) {
@@ -1444,8 +1458,9 @@ function startStream(targetUrl, res, sid = '', standIns = false, how = {}) {
             const t = line.trim();
             if (!t) return line;
             if (t.startsWith('#')) {
-              // URIs inside tags (keys, maps, media playlists)
-              return line.replace(/URI="([^"]+)"/g, (m, u) => { const a = abs(u); handOut(a, sid); if (learnLinks) learnHost(a); return `URI="/stream?url=${encodeURIComponent(showLink(a, standIns))}${sidParam}"`; });
+              // URIs inside tags (keys, maps, media playlists); the rest of the tag text (url-tvg=, tvg-logo=…) gets stand-ins too
+              const tag = line.replace(/URI="([^"]+)"/g, (m, u) => { const a = abs(u); handOut(a, sid); if (learnLinks) learnHost(a); return `URI="/stream?url=${encodeURIComponent(showLink(a, standIns))}${sidParam}"`; });
+              return standIns ? standInText(tag) : tag;
             }
             const a = abs(t); handOut(a, sid); if (learnLinks) learnHost(a);
             return `/stream?url=${encodeURIComponent(showLink(a, standIns))}${sidParam}`;
@@ -1458,18 +1473,50 @@ function startStream(targetUrl, res, sid = '', standIns = false, how = {}) {
       }
 
       // Raw passthrough (MPEG-TS, HLS segments). The player demuxes it.
-      res.writeHead(remote.statusCode || 200, {
-        'Content-Type': mediaType(ct),
-        'Cache-Control': 'no-cache',
-      });
-      if (res.socket) res.socket.setTimeout(0);
-      // A channel with Dolby Digital sound for a screen that asked for AAC: through ffmpeg (soundfix.js)
-      const media = soundFix.wrap(remote, !!how.aac);
-      media.pipe(res);
-      if (media !== remote) media.on('close', () => { if (!res.writableEnded) res.end(); });
       remote.on('error', (err) => {
         logErr('[STREAM REMOTE ERROR]', err.message);
         if (!res.writableEnded) res.end();
+      });
+      const relayMedia = () => {
+        res.writeHead(remote.statusCode || 200, {
+          'Content-Type': mediaType(ct),
+          'Cache-Control': 'no-cache',
+        });
+        if (res.socket) res.socket.setTimeout(0);
+        // A channel with Dolby Digital sound for a screen that asked for AAC: through ffmpeg (soundfix.js)
+        const media = soundFix.wrap(remote, !!how.aac);
+        media.pipe(res);
+        if (media !== remote) media.on('close', () => { if (!res.writableEnded) res.end(); });
+      };
+      if (!standIns) return relayMedia();
+      // Screens with stand-ins: a text answer (account info, a channel list, a page) may echo the login, so it goes
+      // out with stand-ins (security review 2026-12-18, F1). Bytes are kept as latin1 so nothing else changes.
+      let sawData = false;
+      remote.once('end', () => {   // an empty answer
+        if (sawData || res.headersSent) return;
+        res.writeHead(remote.statusCode || 200, { 'Content-Type': mediaType(ct), 'Cache-Control': 'no-cache' });
+        res.end();
+      });
+      remote.once('data', first => {
+        sawData = true;
+        if (!looksLikeText(first)) {
+          remote.pause();
+          remote.unshift(first);
+          relayMedia();
+          return;
+        }
+        logErr('[STREAM] a text answer, not a stream: relayed with stand-ins');
+        res.writeHead(remote.statusCode || 200, { 'Content-Type': mediaType(ct), 'Cache-Control': 'no-cache' });
+        let rest = '';
+        const push = chunk => {
+          const text = rest + chunk.toString('latin1'), cut = text.lastIndexOf('\n') + 1;
+          rest = text.slice(cut);
+          if (rest.length > 4 * 1024 * 1024) { remote.destroy(); res.destroy(); return; }
+          if (cut) res.write(Buffer.from(standInText(text.slice(0, cut)), 'latin1'));
+        };
+        push(first);
+        remote.on('data', push);
+        remote.on('end', () => { if (!res.destroyed) res.end(rest ? Buffer.from(standInText(rest), 'latin1') : undefined); });
       });
     }, (err) => {
       logErr('[STREAM ERROR]', err.message);

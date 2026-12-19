@@ -274,12 +274,50 @@ function createRecorder(o) {
   // keepFile: a recording stopped early by its last owner stays (it's theirs); otherwise it goes.
   function dropOwner(j, pid, seriesId) {
     j.owners = ownersOf(j).filter(x => x !== pid);
-    if (seriesId) { if (j.series === seriesId) { j.series = (j.seriesAlso || [])[0] || null; j.seriesAlso = (j.seriesAlso || []).slice(1); } else if (j.seriesAlso) j.seriesAlso = j.seriesAlso.filter(x => x !== seriesId); }
+    // Their series rules let go of it too: a rule of theirs must never count, keep or delete a recording they left
+    // (security review 2026-12-18, F3). A rule without a person (no profiles) goes only when named.
+    const tags = [j.series, ...(j.seriesAlso || [])].filter(Boolean);
+    const stays = tags.filter(sid => { const r = series.find(x => x.id === sid); return sid !== seriesId && !(pid && r && r.person === pid); });
+    if (stays.length !== tags.length) { j.series = stays[0] || null; j.seriesAlso = stays.slice(1); }
     if (j.owners.length) { save(); return false; }
     remove(j.id);
     return true;
   }
   const fileOf = j => path.join(recordDir, j.file);
+  // A file's size, telling three cases apart (RELIABILITY.md stage 1):
+  //   'ok'      the size is known;
+  //   'missing' there is no such file, and the recordings folder itself is there;
+  //   'error'   anything else (EIO, EACCES, the folder gone: an unmounted disk must not look like a lost file).
+  // Only 'ok' may lead to a file being cut or deleted.
+  function sizeOf(file) {
+    try {
+      return { state: 'ok', size: fs.statSync(file).size };
+    } catch (e) {
+      if (e.code !== 'ENOENT') return { state: 'error', size: 0, err: e };
+      try {
+        fs.statSync(recordDir);
+        return { state: 'missing', size: 0 };
+      } catch (e2) {
+        return { state: 'error', size: 0, err: e2 };
+      }
+    }
+  }
+  // A file that can't be read is tried again on the next tick (5 s apart), at most RECOVER_TRIES times in all.
+  // Returns true while there are tries left; the first failure is logged.
+  const RECOVER_TRIES = o.recoverTries || 60;
+  const readTries = new Map();   // job id → failed tries so far
+  function tryAgainLater(j, what, err) {
+    const n = (readTries.get(j.id) || 0) + 1;
+    readTries.set(j.id, n);
+    if (n === 1) logErr('[REC]', what, 'of', j.file, 'could not be read (' + (err && (err.code || err.message)) + '); trying again');
+    if (n < RECOVER_TRIES) return true;
+    readTries.delete(j.id);
+    logErr('[REC]', what, 'of', j.file, 'still could not be read after', n, 'tries; the file is kept');
+    return false;
+  }
+  // Scheduled recordings waiting for an earlier recording of their channel to end (see begin)
+  const waitingSame = new Set();
+  const sameChannelRunning = j => [...active.values()].some(a => a.job !== j && a.job.url === j.url && !a.stopped);
   function freeBytes() {
     try { const s = fs.statfsSync(recordDir); return { free: s.bavail * s.bsize, total: s.blocks * s.bsize }; }
     catch (e) { return { free: Infinity, total: 0 }; }
@@ -332,25 +370,23 @@ function createRecorder(o) {
     }
     if (start > now + MAX_AHEAD) return { code: 400, error: 'That is too far ahead' };
     const key = accountKey(url);
-    // Another recording of this channel at an overlapping time: the same show is returned as it is; a show
-    // before or after (back-to-back, the padding overlaps) is cut so the two meet: one stream, never two
+    // Another recording of this channel at an overlapping time: the same show (or one already covering all of this
+    // time) is returned as it is. Any other overlap is kept as asked (back-to-back shows overlap by their padding):
+    // both read one provider connection (channelhub.js), recplan counts one link once, and no recording's times are
+    // changed for another's (RELIABILITY.md stage 2). Without a shared connection, begin() has the later one wait.
     const showS = Number.isFinite(s) ? s : null;
     for (const j of jobs) {
       if (j.url !== url || (j.status !== 'scheduled' && j.status !== 'recording') || !(j.start < end && start < j.end)) continue;
-      if ((showS != null && j.showStart === showS) || (j.start <= start && j.end >= end)) {
+      // (a longer recording that covers this time is joined only when it is already this person's: otherwise their
+      // show would be listed under someone else's title, and that title shown to them; they get their own instead)
+      const covers = j.start <= start && j.end >= end && (!peopleOn() || !ownersOf(j).length || (pid && owns(j, pid)));
+      if ((showS != null && j.showStart === showS) || covers) {
         addOwner(j, pid, seriesId);
         // Asked for more extra time than it has: give it, when that fits (best effort; the job exists either way)
         if (extend > (j.extend || 0)) extendJob(j, extend, { force: !!body.force });
         save();
         return { code: 200, job: j, existed: true };
       }
-      if (j.start <= start) start = j.end;
-      else end = j.start;
-    }
-    if (end - start < 60 * 1000) {
-      const j = jobs.find(x => x.url === url && (x.status === 'scheduled' || x.status === 'recording') && x.start < end + 60e3 && start - 60e3 < x.end);
-      if (j) { addOwner(j, pid, seriesId); save(); return { code: 200, job: j, existed: true }; }
-      return { code: 400, error: 'Another recording of this channel already covers that time' };
     }
     if (jobs.filter(j => j.status === 'scheduled').length >= 100) return { code: 400, error: 'Too many recordings scheduled' };
     // The player sends its profile's "Streams allowed"; empty means the proxy's MAX_STREAMS
@@ -416,9 +452,10 @@ function createRecorder(o) {
     return n;
   }
   // Sets a scheduled or running recording's extra time to `mins` (not added to what it had). The end moves at once;
-  // tick() stops a running one when it gets there. A recording of the same channel that would now start before this
-  // one ends starts when it ends instead (one stream, as add() does). Needing more streams than the account has is
-  // refused (409, with the recordings in the way) unless opts.force.
+  // tick() stops a running one when it gets there. Only this recording changes: one of the same channel that it now
+  // overlaps keeps its times (one shared connection records both, RELIABILITY.md stage 2), so taking the extra time
+  // away again leaves nothing to put back. Needing more streams than the account has is refused (409, with the
+  // recordings in the way) unless opts.force. `moved` stays in the answer, always empty, for older pages.
   function extendJob(j, mins, opts = {}) {
     if (j.status !== 'scheduled' && j.status !== 'recording') return { code: 400, error: 'Only a recording still to come or running can be extended' };
     const now = Date.now();
@@ -426,23 +463,16 @@ function createRecorder(o) {
     let end = normalEnd + mins * 60000;
     if (end - j.start > MAX_LEN) return { code: 400, error: `A recording can last ${MAX_LEN / 3600e3} hours at most` };
     if (j.status === 'recording' && end < now + 30000) return { code: 400, error: 'That time has already passed; use Stop to end it now' };
-    // The same channel's next recording: it starts when this one ends (refused if that leaves less than a minute)
-    const next = jobs.filter(x => x !== j && x.url === j.url && x.status === 'scheduled' && x.start >= j.start && x.start < end);
-    for (const x of next) {
-      if (x.end - end < 60000) return { code: 409, error: `That would cover all of ${x.title}, recorded on this channel next`, conflicts: [x] };
-    }
     const max = limitOf(j.key, j.max);
     if (end > j.end && max && !opts.force) {
       const { peak, others } = peakNeed(jobs, Object.assign({}, j, { end }), j.end, end);
       if (peak > max) return { code: 409, error: 'The extra time overlaps other recordings and needs more streams than the account has', conflicts: others.filter(x => x.url !== j.url) };
     }
-    const moved = [];
-    for (const x of next) { x.start = end; moved.push(x); }
     j.end = end;
     if (mins) j.extend = mins; else delete j.extend;
     save();
     log('[REC] extended', j.ch, '·', j.title, `+${mins} min, ends`, new Date(end).toISOString());
-    return { code: 200, job: j, moved };
+    return { code: 200, job: j, moved: [] };
   }
 
   // The admin's "Streams allowed" for the account wins (o.limitFor); else what the screen sent, else MAX_STREAMS
@@ -466,19 +496,43 @@ function createRecorder(o) {
     if (closed || active.has(j.id) || starting.has(j.id)) return;
     const jmax = limitOf(j.key, j.max);
     if (!resume && jmax && inUse(j.key) >= jmax && !(o.sharesLink && o.sharesLink(j.url))) {
+      // The stream is held by this channel's own earlier recording, on a connection that can't be shared (HLS, or
+      // SHARE_STREAMS=off): wait for it to end (tick tries every 5 s) rather than miss this one or open a second
+      if (sameChannelRunning(j)) {
+        if (!waitingSame.has(j.id)) { waitingSame.add(j.id); log('[REC] waiting for the same channel\'s earlier recording:', j.ch, '·', j.title); }
+        return;
+      }
       return finish(j, 'missed', `${streamsWord(jmax, true)} in use when it was due to start`);
     }
     if (!resume && jmax && j.priority !== 'high' && yieldsTo(j, jmax)) {
-      return finish(j, 'missed', `Skipped so ${yieldsTo(j, jmax).title}, marked high priority, has a stream`);
+      const h = yieldsTo(j, jmax);
+      // The note is read by this recording's owners: name the other one only if each of them has it too
+      const named = !peopleOn() || ownersOf(j).every(p => owns(h, p));
+      return finish(j, 'missed', named ? `Skipped so ${h.title}, marked high priority, has a stream`
+        : 'Skipped so another recording, marked high priority, has a stream');
     }
     if (freeBytes().free < minFree) return finish(j, 'failed', 'Not enough disk space');
     if (!resume && !roomForMore()) return finish(j, 'missed', 'The recordings storage limit is full, and everything in it is marked Keep');
     if (!j.file) j.file = fileName(j);
-    let size = 0;
-    try { size = fs.statSync(fileOf(j)).size; } catch (e) {}
+    // The size decides where new video goes and where the index starts: never guessed. Unknown → the next tick
+    // tries again (the job keeps its status); after RECOVER_TRIES it fails, and whatever is in the file stays.
+    const st = sizeOf(fileOf(j));
+    if (st.state === 'error') {
+      if (tryAgainLater(j, 'the size', st.err)) return;
+      return finish(j, 'failed', 'Its file could not be read, so it was not carried on; anything already saved is kept');
+    }
+    const size = st.size;
     const a = { job: j, ix: createIndexer(size), ws: null, ctl: null, timer: null, gaps: 0, breaks: 0, gen: 0, lastData: Date.now(), stopped: false };
     a.ix.offset = size - (size % 188);
-    if (size % 188) { try { fs.truncateSync(fileOf(j), a.ix.offset); } catch (e) {} }
+    if (size % 188) {
+      // A partial packet at the end (cut off by a crash) is dropped, so new packets stay aligned
+      try {
+        fs.truncateSync(fileOf(j), a.ix.offset);
+      } catch (e) {
+        if (tryAgainLater(j, 'trimming the end', e)) return;
+        return finish(j, 'failed', 'Its file could not be trimmed, so it was not carried on; anything already saved is kept');
+      }
+    }
     if (resume && size) {
       // Carry on after a restart: rebuild the index of what's there, then append. Ticks meanwhile leave it alone,
       // and it starts only if it is still a recording, still on the list and still inside its time.
@@ -486,11 +540,16 @@ function createRecorder(o) {
       return readIndex(fileOf(j), (err, segs) => {
         starting.delete(j.id);
         if (closed || byId(j.id) !== j || j.status !== 'recording' || active.has(j.id)) return;
+        // A failed read is tried again (next tick) before carrying on without the earlier part in the index
+        if (err && tryAgainLater(j, 'the index', err)) return;
+        readTries.delete(j.id);
         segs = err ? [] : segs;
         if (Date.now() >= j.end) return endFromDisk(j, a.ix.offset, segs);
         a.ix.segs = segs; a.ix.pendingDisc = true; start2();
       });
     }
+    readTries.delete(j.id);
+    if (waitingSame.delete(j.id)) j.lateMs = Math.max(0, Date.now() - j.start);
     start2();
     function start2() {
       a.ws = fs.createWriteStream(fileOf(j), { flags: 'a' });
@@ -656,6 +715,10 @@ function createRecorder(o) {
     if (a.breaks && status === 'done' && !note) note = a.breaks === 1 ? 'The provider dropped it once: a short part is missing' : `The provider dropped it ${a.breaks} times: short parts are missing`;
     j.missedSecs = Math.round(a.missedSecs || 0);
     if (j.missedSecs && status === 'done' && !note) note = `About ${j.missedSecs < 90 ? j.missedSecs + ' seconds' : Math.round(j.missedSecs / 60) + ' minutes'} couldn’t be downloaded from the provider and are missing`;
+    if (status === 'done' && j.lateMs >= 30000) {
+      const late = `Started ${Math.max(1, Math.round(j.lateMs / 60000))} min late: the same channel's earlier recording held the only free stream`;
+      note = note ? late + '. ' + note : late;
+    }
     j.bytes = a.ix.offset;
     j.dur = Math.round(segs.reduce((t, s) => t + s[1], 0));
     a.ws.end(() => {
@@ -664,11 +727,21 @@ function createRecorder(o) {
         fs.writeFile(fileOf(j) + '.idx.json', JSON.stringify(segs), () => {});
       }
     });
-    if (!j.bytes && status === 'done') { status = 'failed'; note = j.error || 'The provider sent nothing'; try { fs.unlinkSync(fileOf(j)); } catch (e) {} j.file = ''; }
+    if (!j.bytes && status === 'done') {
+      status = 'failed';
+      note = j.error || 'The provider sent nothing';
+      // Removed only when it is really empty (j.bytes is what this run counted, from the size measured at its start)
+      const st = sizeOf(fileOf(j));
+      if (st.state === 'ok' && st.size < 188) {
+        try { fs.unlinkSync(fileOf(j)); } catch (e) { logErr('[REC] could not delete the empty', j.file, '·', e.code || e.message); }
+        j.file = '';
+      }
+    }
     finish(j, status, note);
     log('[REC] end', j.ch, '·', j.title, '·', status, note || '', `${(j.bytes / 1048576).toFixed(0)} MB`);
   }
   function finish(j, status, note) {
+    waitingSame.delete(j.id);
     j.status = status;
     j.endedAt = Date.now();
     if (status === 'done') j.error = '';
@@ -679,21 +752,35 @@ function createRecorder(o) {
   }
 
   // A recording whose end passed while the server was off: what's on disk is kept, measured and indexed
+  // (RELIABILITY.md stage 1) A size that can't be read leaves the job, its file and its file reference as they are:
+  // the next tick tries again, and after RECOVER_TRIES it is marked failed with the file kept. Only a file measured
+  // as empty is deleted; a missing one keeps its (dangling) reference, which nothing reads without a size.
   function recoverEnded(j) {
     const note = 'Cut short: the server restarted';
-    let size = 0;
-    if (j.file) { try { size = fs.statSync(fileOf(j)).size; } catch (e) {} }
-    size -= size % 188;
+    const st = j.file ? sizeOf(fileOf(j)) : { state: 'missing', size: 0 };
+    if (st.state === 'error') {
+      if (tryAgainLater(j, 'the size', st.err)) return;
+      return finish(j, 'failed', note + ', and its file could not be read. The file is kept');
+    }
+    const size = st.size - st.size % 188;
     if (!size) {
-      if (j.file) { try { fs.unlinkSync(fileOf(j)); } catch (e) {} }
-      j.file = ''; j.bytes = 0; j.dur = 0;
+      if (st.state === 'ok') {
+        try { fs.unlinkSync(fileOf(j)); j.file = ''; } catch (e) { logErr('[REC] could not delete the empty', j.file, '·', e.code || e.message); }
+      }
+      readTries.delete(j.id);
+      j.bytes = 0; j.dur = 0;
       return finish(j, 'failed', note + ', and nothing was saved');
     }
-    try { fs.truncateSync(fileOf(j), size); } catch (e) {}
+    // A partial packet at the end goes; if it can't, the playlist simply never points past `size`
+    if (size !== st.size) {
+      try { fs.truncateSync(fileOf(j), size); } catch (e) { logErr('[REC] could not trim', j.file, '·', e.code || e.message); }
+    }
     starting.add(j.id);
     readIndex(fileOf(j), (err, segs) => {
       starting.delete(j.id);
       if (closed || byId(j.id) !== j || j.status !== 'recording' || active.has(j.id)) return;
+      if (err && tryAgainLater(j, 'the index', err)) return;
+      readTries.delete(j.id);
       endFromDisk(j, size, err ? [] : segs);
     });
   }
@@ -714,7 +801,9 @@ function createRecorder(o) {
     const order = j => (j.status === 'scheduled' && j.priority === 'high' ? 0 : 1);
     for (const j of jobs.slice().sort((a, b) => order(a) - order(b) || a.start - b.start)) {
       if (j.status === 'scheduled' && now >= j.start) {
-        if (now >= j.end) finish(j, 'missed', 'The server was off when it was due');
+        if (now >= j.end) finish(j, 'missed', waitingSame.has(j.id)
+          ? 'The same channel was still being recorded by an earlier recording, and no second stream was free'
+          : 'The server was off when it was due');
         else begin(j);
       } else if (j.status === 'recording' && !active.has(j.id) && !starting.has(j.id)) {
         if (now >= j.end) recoverEnded(j);
@@ -827,10 +916,13 @@ function createRecorder(o) {
     if (!r) return;
     if (j.desc) { r.seen = (r.seen || []).concat(hash(j.desc)).slice(-300); }
     if (!r.keep) return;
-    const done = jobs.filter(x => inSeries(x, r.id) && x.status === 'done').sort((a, b) => (b.showStart || b.start) - (a.showStart || a.start));
+    // Only recordings the rule's own person still has (security review 2026-12-18, F3); one marked Keep stays
+    const mine = x => !peopleOn() || !r.person || owns(x, r.person);
+    const done = jobs.filter(x => inSeries(x, r.id) && x.status === 'done' && mine(x)).sort((a, b) => (b.showStart || b.start) - (a.showStart || a.start));
     for (const old of done.slice(r.keep)) {
+      if (old.kept) continue;
       log('[REC] series keeps', r.keep, ': deleting', old.title);
-      if (r.person && ownersOf(old).length > 1) dropOwner(old, r.person, r.id); else remove(old.id);
+      if (r.person && ownersOf(old).some(x => x !== r.person)) dropOwner(old, r.person, r.id); else remove(old.id);
     }
   }
   const seriesTimer = setInterval(checkAllSeries, 30 * 60 * 1000);
@@ -1027,6 +1119,11 @@ function createRecorder(o) {
       if (req.method !== 'POST') { res.writeHead(405); res.end(); return true; }
       if (!j) { json(res, 404, { error: 'No such recording' }); return true; }
       if (peopleOn() && !isAdmin(req) && !owns(j, personOf(req))) { json(res, 403, { error: 'Not your recording' }); return true; }
+      // Shared with another profile: taking Keep off could let the storage limit delete their copy too
+      if (query.on !== '1' && j.kept && sharedWithOthers(j) && !isAdmin(req)) {
+        json(res, 403, { error: 'Someone else has this recording too, so only an admin can take Keep off' });
+        return true;
+      }
       j.kept = query.on === '1';
       save();
       json(res, 200, { kept: j.kept });
@@ -1063,6 +1160,11 @@ function createRecorder(o) {
       if (!j) { json(res, 404, { error: 'No such recording' }); return true; }
       if (peopleOn() && !isAdmin(req) && !owns(j, personOf(req))) { json(res, 403, { error: 'Not your recording' }); return true; }
       if (j.status !== 'scheduled' && j.status !== 'recording') { json(res, 400, { error: 'Only a recording still to come or running has a priority' }); return true; }
+      // Shared with another profile: raising it helps everyone, lowering it could get their recording skipped
+      if (query.on !== '1' && j.priority === 'high' && sharedWithOthers(j) && !isAdmin(req)) {
+        json(res, 403, { error: 'Someone else records this too, so only an admin can lower its priority' });
+        return true;
+      }
       if (query.on === '1') j.priority = 'high'; else delete j.priority;
       save();
       json(res, 200, { job: view(j) });

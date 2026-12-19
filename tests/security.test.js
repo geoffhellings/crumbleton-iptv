@@ -106,6 +106,41 @@ test('stand-ins become the real login only towards that login’s own provider',
   } finally { other.close(); other.closeAllConnections(); }
 });
 
+// Security review 2026-12-18, F1: /stream put the real login into the link (realLinks) and relayed the answer as is
+test('a screen never gets the provider login back through /stream (account info, channel lists, rewind)', async () => {
+  const { user, pass } = (await (await get(viewer, '/settings')).json()).crumbelton_profiles.v[0];
+  const creds = `username=${user}&password=${pass}`;
+  const probes = [
+    ['account info', `${prov.base}/player_api.php?${creds}&action=echo`, ''],
+    ['account info through rewind', `${prov.base}/player_api.php?${creds}&action=echo`, '&ts=leaktsprobe01'],
+    ['channel list', `${prov.base}/get.php?${creds}`, ''],
+    ['channel list as plain text', `${prov.base}/get-text.php?${creds}`, ''],
+    ['channel list as a playlist type', `${prov.base}/get-tvg.php?${creds}`, ''],
+  ];
+  let n = 0;
+  for (const [what, link, extra] of probes) {
+    const sid = 'leakprobe' + String(++n).padStart(3, '0');
+    const r = await get(viewer, `/stream?url=${q(link)}&max=&sid=${sid}${extra}`);
+    const body = await r.text();
+    await fetch(`${px.base}/streams/release?sid=${sid}`, { method: 'POST', headers: { Cookie: viewer } });
+    if (extra) await fetch(`${px.base}/timeshift/end?ts=leaktsprobe01`, { method: 'POST', headers: { Cookie: viewer } });
+    assert.ok(!body.includes(USER) && !body.includes(PASS), `${what}: ${r.status} ${body.slice(0, 300)}`);
+  }
+  // the account info still arrives, with the stand-ins
+  const echo = await (await get(viewer, `/stream?url=${q(probes[0][1])}&max=&sid=leakprobe099`)).text();
+  await fetch(`${px.base}/streams/release?sid=leakprobe099`, { method: 'POST', headers: { Cookie: viewer } });
+  assert.deepEqual(JSON.parse(echo).user_info, { username: user, password: pass, auth: 1 });
+  // /fetch keeps giving stand-ins
+  const info = await (await get(viewer, `/fetch?url=${q(probes[0][1])}`)).text();
+  assert.ok(!info.includes(USER) && !info.includes(PASS), info);
+});
+
+test('an uploaded playlist is never relayed as a stream', async () => {
+  const r = await get(viewer, `/stream?url=${q('upload:' + 'a'.repeat(32))}&max=&sid=uploadprobe1`);
+  assert.equal(r.status, 400);
+  await r.text();
+});
+
 test('a relayed link is never served as a page or a script', async () => {
   const r = await get(viewer, `/stream?url=${q(prov.base + '/evil.html')}&max=&sid=evilpage01`);
   assert.equal(r.headers.get('content-type'), 'video/mp2t');

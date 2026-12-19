@@ -1,7 +1,7 @@
 // Recording extensions (recorder.js extendJob, recplan.js peakNeed): extra time when scheduling, on a scheduled or
 // running recording and per series; the end moves at once; an extension that needs more streams than the account has
 // is refused with the recordings in the way (someone else's without its title) unless forced; the same channel's next
-// recording starts later instead; only the owner or an admin, and a shared recording can only be made longer.
+// recording keeps its times (RELIABILITY.md stage 2); only the owner or an admin, and a shared recording can only be made longer.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { fakeProvider, loadProxy, tempDataDir, USER, PASS, follow, waitFor } = require('./helpers');
@@ -111,19 +111,22 @@ test('conflicts: the extra time needing a second stream is refused with what is 
   for (const j of (await get(alex, '/recordings')).list) await post(alex, `/recordings/stop?id=${j.id}`);
 });
 
-test('the same channel’s next recording starts when the extended one ends; covering all of it is refused', async () => {
+test('the same channel’s next recording keeps its times, also when the extra time covers all of it', async () => {
   const t = Math.floor(Date.now() / 1000);
   const show = (title, s, e) => post(alex, '/recordings', { url: LIVE(), ch: 'Test pattern TS', title, s, e, max: 1 });
   const c = (await (await show('First Show', t + 40 * H, t + 41 * H)).json()).job;
   const d = (await (await show('Second Show', t + 41 * H, t + 42 * H)).json()).job;
-  assert.equal(d.start, c.end, 'back to back: they meet (as before)');
+  assert.equal(d.start, (t + 41 * H) * 1000 - PAD_BEFORE, 'back to back: each keeps its padding');
   const r = await (await post(alex, `/recordings/extend?id=${c.id}`, { mins: 30 })).json();
   assert.equal(r.job.end, c.end + 30 * MIN);
-  assert.deepEqual(r.moved.map(m => [m.title, m.start]), [['Second Show', c.end + 30 * MIN]], 'one stream on that channel, never two');
-  assert.equal((await get(alex, '/recordings')).list.find(j => j.id === d.id).start, c.end + 30 * MIN);
+  assert.deepEqual(r.moved, [], 'nothing else moves: one shared stream records both');
+  const dNow = () => get(alex, '/recordings').then(g => g.list.find(j => j.id === d.id));
+  assert.equal((await dNow()).start, d.start);
   const all = await post(alex, `/recordings/extend?id=${c.id}`, { mins: 120 });
-  assert.equal(all.status, 409);
-  assert.match((await all.json()).error, /cover all of Second Show/);
+  assert.equal(all.status, 200, 'covering all of it is fine at a limit of 1: the same channel');
+  assert.deepEqual([(await dNow()).start, (await dNow()).end], [d.start, d.end]);
+  assert.equal((await post(alex, `/recordings/extend?id=${c.id}`, { mins: 0 })).status, 200);
+  assert.equal((await dNow()).start, d.start, 'nothing to put back');
   for (const j of [c, d]) await post(alex, `/recordings/stop?id=${j.id}`);
 });
 
