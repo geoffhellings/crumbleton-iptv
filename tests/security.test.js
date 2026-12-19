@@ -300,7 +300,11 @@ test('vault: sealed values open only with the same key and the same label', () =
   assert.equal(v.open(s, 'a'), 'secret');
   assert.throws(() => v.open(s, 'b'), 'another field');
   assert.throws(() => other.open(s, 'a'), 'another key');
-  const bad = s.slice(0, -2) + (s.endsWith('A') ? 'B' : 'A') + s.slice(-1);
+  // change one whole base64 character (the second-to-last: all 6 bits count). It used to pick the new letter by the last
+  // character, so 1 run in 64 "changed" it to the letter it already was and nothing was tampered
+  const c = s[s.length - 2];
+  const bad = s.slice(0, -2) + (c === 'A' ? 'B' : 'A') + s.slice(-1);
+  assert.notEqual(bad, s);
   assert.throws(() => v.open(bad, 'a'), 'changed');
   assert.equal(v.open('plain', 'a'), 'plain', 'a value from before sealing');
   assert.throws(() => loadKey({ env: 'short' }));

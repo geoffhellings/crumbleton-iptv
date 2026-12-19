@@ -149,6 +149,41 @@ test('pausing while it reconnects: the picture holds, no reconnect until you pla
   await page.click('button[data-tip="Stop (Esc)"]');
 });
 
+test('CRUMBELTON restarting: the player says so, waits for it, and reconnects with all its retries', async () => {
+  // a dropped connection with no answer is code -1 in the player libraries, not the provider's answer
+  assert.deepEqual(await page.evaluate(() => [failWhy(-1, 'x'), failWhy(0, 'x'), failWhy(404, 'x'), failWhy(undefined, 'x')]),
+    ['Lost the connection to CRUMBELTON', 'x', 'Provider returned HTTP 404', 'x']);
+  await page.click('.channel-item:has-text("Test pattern TS")');
+  await playsVideo();
+  // the server goes away (as during an update): every request fails
+  await page.evaluate(() => {
+    window.__down = true;
+    const real = window.__realFetch = window.fetch;
+    window.fetch = (u, o) => window.__down && /\/(streams\/stopped|health)/.test(String(u)) ? Promise.reject(new TypeError('Failed to fetch')) : real.call(window, u, o);
+  });
+  // the connection drops (the player is torn down, as on a real error) with two retries already used
+  const token = await page.evaluate(async () => {
+    const t = state.playToken; teardownPlayers();
+    // a restarted server has no rewind copy left: the reconnect starts the channel fresh (the 16 s test clip can't be joined halfway)
+    await window.__realFetch(`${PROXY}/timeshift/end?ts=${state.tsid}`, { method: 'POST' });
+    state.retry = 2; scheduleRetry(state.current, LOST); return t;
+  });
+  await page.waitForFunction(() => /waiting for it to come back/.test(document.getElementById('playing-meta').textContent), null, { timeout: 5000 });
+  await page.waitForTimeout(7000);   // two checks of /health
+  const w = await page.evaluate(() => ({ token: state.playToken, meta: document.getElementById('playing-meta').textContent,
+    status: document.getElementById('status-text-sm').textContent }));
+  assert.equal(w.token, token, 'no retries used up while the server is away');
+  assert.match(w.meta, /^Lost the connection to CRUMBELTON · waiting/);
+  assert.match(w.status, /Waiting for the server/);
+  // back: it starts again, with all three retries, and plays
+  await page.evaluate(() => { window.__down = false; });
+  await page.waitForFunction(t => state.playToken !== t, token, { timeout: 10000 });
+  await playsVideo();
+  await page.evaluate(() => { window.fetch = window.__realFetch; });
+  assert.notEqual(await page.evaluate(() => document.getElementById('playing-meta').textContent), w.meta);
+  await page.click('button[data-tip="Stop (Esc)"]');
+});
+
 test('longer rewind: the server keeps the channel; going back plays its copy; Go live returns to the live stream', async () => {
   await page.click('.channel-item:has-text("Test pattern TS")');
   await playsVideo();

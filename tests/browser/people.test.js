@@ -123,6 +123,13 @@ test('a kid\'s profile: only the ticked categories; a grown-up\'s PIN shows ever
   assert.ok(await until(async () => /Kid · 1 category/.test(await page.textContent('#set-people .pp-row:has-text("Sam")'))));
   // block one channel inside the ticked category: found by name among the ticked categories only
   await page.click('#set-people .pp-row:has-text("Sam") button:has-text("Edit")');
+  // the form puts the cursor in Name 30 ms after it opens, but not once a field in it has focus: typing straight
+  // into the block search used to lose its letters to Name (the "BLOCK-SEARCH DIAG" failures on GitHub)
+  assert.equal(await js(() => {
+    editPerson(ppl.list.find(x => x.name === 'Sam').id);
+    document.getElementById('bl-find').focus();
+    return new Promise(r => setTimeout(() => r(document.activeElement.id), 120));
+  }), 'bl-find', 'the block search keeps the cursor');
   await page.fill('#bl-find', 'news');
   assert.match(await page.textContent('#bl-found'), /No channel in the ticked categories/);
   await page.fill('#bl-find', 'kusa');

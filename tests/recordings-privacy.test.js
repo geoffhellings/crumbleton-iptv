@@ -18,7 +18,7 @@ function setup(limit) {
   const rec = createRecorder({
     dataDir: tempDataDir(), recordDir: tempDataDir(), minFree: 0, accountKey: () => 'k', plays, log: () => {}, logErr: () => {},
     inUse: () => plays.size, limitFor: () => limit != null ? limit : null, sharesLink: () => false,
-    peopleOn: () => true, personOf: req => req.who || '', isAdmin: req => req.who === 'admin',
+    peopleOn: () => true, personOf: req => req.who || '', isAdmin: req => req.who === 'admin', personName: p => 'Name-' + p,
     fetchRemote: () => ({ cancel() {} }),
   });
   made.push(rec);
@@ -158,4 +158,48 @@ test('a series rule only keeps, counts and deletes recordings its own profile st
     assert.ok(rec._jobs().some(j => j.id === id), id + ' is still A’s');
     assert.ok(fs.existsSync(path.join(recordDir, id + '.ts')), id + '’s file is still there');
   }
+});
+
+test('asking to record an airing someone else records shares it without saying so or naming them', async () => {
+  const { rec } = setup(2);
+  const t = Date.now() + 2 * H;
+  const show = { url: URL1, ch: 'KMGH ABC', title: 'Late Film', s: at(t, 0), e: at(t, 60) };
+  const a = await call(rec, '/recordings', {}, show, 'pa');
+  assert.equal(a.code, 201);
+  const b = await call(rec, '/recordings', {}, show, 'pb');
+  assert.equal(b.code, 201, 'the same answer as a new recording');
+  assert.equal(b.body.existed, false);
+  assert.equal(b.body.job.id, a.body.job.id, 'still one recording, one stream');
+  assert.deepEqual(b.body.job.owners, ['pb']);
+  assert.deepEqual(b.body.job.ownerNames, []);
+  assert.equal(b.body.job.by, '');
+  const listB = await call(rec, '/recordings', {}, null, 'pb', 'GET');
+  assert.doesNotMatch(everyText(listB.body.list), /Name-pa|"pa"/);
+  // asking again: yours already, and it says so
+  const again = await call(rec, '/recordings', {}, show, 'pb');
+  assert.equal(again.code, 200);
+  assert.equal(again.body.existed, true);
+  // an admin sees both
+  const all = await call(rec, '/recordings', {}, null, 'admin', 'GET');
+  assert.deepEqual(all.body.list.find(j => j.id === a.body.job.id).ownerNames.sort(), ['Name-pa', 'Name-pb']);
+});
+
+test('a series rule counts only recordings its person still has', async () => {
+  const { rec } = setup(2);
+  const t = Date.now() + 2 * H;
+  rec._series().push({ id: 'srB', person: 'pb', url: URL1, ch: 'KMGH ABC', title: 'Daily Show', keep: 0, guide: { short: 'http://provider.test/epg' }, created: Date.now() });
+  // a recording tagged with B's rule that only A has now (B left it before tags were cleaned up)
+  const done = add(rec, 'pa', 'Daily Show', at(t, 0), at(t, 30)).job;
+  done.series = 'srB'; done.status = 'done';
+  const next = add(rec, 'pa', 'Daily Show', at(t, 1440), at(t, 1470), URL1).job;
+  next.series = 'srB';
+  const b = await call(rec, '/recordings', {}, null, 'pb', 'GET');
+  const rule = b.body.series.find(r => r.id === 'srB');
+  assert.equal(rule.recorded, 0);
+  assert.equal(rule.next, null);
+  // B's own one counts
+  const mine = add(rec, 'pb', 'Daily Show', at(t, 2880), at(t, 2910)).job;
+  mine.series = 'srB';
+  const b2 = await call(rec, '/recordings', {}, null, 'pb', 'GET');
+  assert.equal(b2.body.series.find(r => r.id === 'srB').next, mine.showStart);
 });

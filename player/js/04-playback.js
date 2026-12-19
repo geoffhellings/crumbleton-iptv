@@ -387,17 +387,42 @@ function startWatchdog(ch) {
 }
 
 // Before reconnecting, ask the proxy whether an admin stopped this playback (Who's watching → Stop)
+// Why a stream request failed, in words. Only a real HTTP status (100-599) is the provider's answer: the player
+// libraries give -1 or 0 when the connection dropped with no answer at all (CRUMBELTON restarting, the network)
+const LOST = 'Lost the connection to CRUMBELTON';
+function failWhy(code, other) {
+  if (code >= 100 && code < 600) return `Provider returned HTTP ${code}`;
+  return code ? LOST : other;
+}
 function scheduleRetry(ch, why) {
   if (state.current !== ch) return;
   const sid = state.playSid, token = state.playToken;
   fetch(`${PROXY}/streams/stopped?sid=${encodeURIComponent(sid || '')}${state.tsid ? '&ts=' + state.tsid : ''}`)
-    .then(r => r.ok ? r.json() : {}).catch(() => ({}))
+    .then(r => r.ok ? r.json() : (r.status >= 502 && r.status <= 504 ? { down: true } : {})).catch(() => ({ down: true }))
     .then(d => {
       if (token !== state.playToken || state.current !== ch) return;
-      if (d && d.stopped) stoppedByAdmin(ch);
+      // CRUMBELTON itself can't be reached (restarting for an update, the network): wait for it instead of using
+      // up the retries in a few seconds, then start again with all three
+      if (d && d.down) waitForServer(ch, why === LOST || /HTTP 50[234]/.test(why) ? LOST : why);
+      else if (d && d.stopped) stoppedByAdmin(ch);
       else if (state.userPaused) holdWhilePaused();
       else retryNow(ch, why);
     });
+}
+const SERVER_WAIT_MS = 5 * 60e3;
+function waitForServer(ch, why, since = Date.now()) {
+  const token = state.playToken;
+  setStreamStatus('warn', 'Waiting for the server');
+  document.getElementById('playing-meta').textContent = `${why} · waiting for it to come back…`;
+  setTimeout(() => {
+    if (token !== state.playToken || state.current !== ch) return;
+    fetch(`${PROXY}/health`, { cache: 'no-store' }).then(r => r.ok).catch(() => false).then(up => {
+      if (token !== state.playToken || state.current !== ch) return;
+      if (up) { state.retry = 0; retryNow(ch, why); return; }
+      if (Date.now() - since < SERVER_WAIT_MS) { waitForServer(ch, why, since); return; }
+      state.retry = 3; retryNow(ch, why);   // still away after 5 minutes: say so
+    });
+  }, 3000);
 }
 function stoppedByAdmin(ch) {
   sittingEnd('skip');   // says nothing about the channel
@@ -419,7 +444,7 @@ function retryNow(ch, why) {
     teardownPlayers();
     showSpinner(false);
     setStreamStatus('error', 'Error');
-    if (!/limit/i.test(why)) { markDead(ch); markRow(ch); }
+    if (!/limit|connection to CRUMBELTON/i.test(why)) { markDead(ch); markRow(ch); }
     document.getElementById('playing-meta').textContent = `Stream error · ${why}`;
     toast(`${ch.name}: ${why}. Try again or pick another channel.`, 5000);
     return;
@@ -551,9 +576,10 @@ function playViaMpegts(video, url, ch) {
       refreshStreams();
       return;
     }
-    const why = code ? `Provider returned HTTP ${code}` : (detail || type);
-    // A channel that isn't on (404 / 5xx before it ever played) gets one retry, drops get three
-    if (!started && code && state.retry >= 1) { state.retry = 3; }
+    const why = failWhy(code, detail || type);
+    // A channel that isn't on (404 / 5xx before it ever played) gets one retry, drops get three; a lost connection
+    // (no HTTP status at all) is not the channel's answer
+    if (!started && code >= 100 && state.retry >= 1) { state.retry = 3; }
     scheduleRetry(ch, why);
   });
 }
@@ -589,7 +615,7 @@ function playViaHLS(video, url, ch) {
     if (!data.fatal || state.hls !== hls) return;
     if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries++ < 2) { hls.recoverMediaError(); return; }
     const code = data.response && data.response.code;
-    scheduleRetry(ch, code ? `Provider returned HTTP ${code}` : (data.details || 'Network error'));
+    scheduleRetry(ch, failWhy(code, data.details || 'Network error'));
   });
 }
 

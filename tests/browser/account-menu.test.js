@@ -27,6 +27,32 @@ test('the menu reads in groups, sign-out last', async () => {
   await js(() => toggleAcctMenu(false));
 });
 
+// The guide and Home cover the page area (z-index 30): the top bar's menus must still be drawn on top of them
+// (they opened underneath the guide before v48; the class said open, nothing showed).
+test('the account menu and the bell show on top of the guide and Home', async () => {
+  const onTop = sel => js(s => {
+    const m = document.querySelector(s), r = m.getBoundingClientRect();
+    const at = document.elementFromPoint(r.x + r.width / 2, r.y + Math.min(30, r.height / 2));
+    return !!(at && at.closest(s));
+  }, sel);
+  await page.click('.channel-item:has-text("KMGH ABC")');   // with a channel playing, as the owner had it
+  for (const [where, open, close] of [
+    ['guide', () => { if (!document.getElementById('guide').classList.contains('open')) toggleGuide(); }, () => toggleGuide()],
+    ['Home', () => openHome(), () => goHome()],
+  ]) {
+    await js(open);
+    await page.waitForTimeout(300);
+    await page.click('#acct-btn');
+    assert.ok(await onTop('#acct-menu'), `account menu covered on ${where}`);
+    await page.keyboard.press('Escape');
+    await page.click('#bell-btn');
+    assert.ok(await onTop('#bell-pop'), `bell covered on ${where}`);
+    await js(() => toggleBell(false));
+    await js(close);
+  }
+  await js(() => stopStream());
+});
+
 test('sign-out says what it does: the house PIN here, the profile behind Google', async () => {
   assert.equal(await js(() => me.signIn), 'pin', 'the proxy says how this browser got in');
   assert.match(await js(() => document.getElementById('lock-btn').title), /house PIN again/);

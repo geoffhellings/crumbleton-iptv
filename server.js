@@ -39,7 +39,7 @@ const config = require('./config').readConfig(process.env, __dirname);
 const { PORT, HOST, ALLOW_PRIVATE, PIN, ADMIN_PIN, MAX_STREAMS, DATA_DIR, SETTINGS_FILE, SESSIONS_FILE, KEY_FILE,
   RECORD_DIR, RECORD_MIN_FREE_GB, TRUST_PROXY, TRUSTED_PROXIES, ALLOWED_HOSTS, ADMIN_MS, TUNER_PORT, TUNER_HOST, TUNER_CLIENTS } = config;
 const PLAYER_FILE = path.join(__dirname, 'player.html');
-const VERSION = 24;   // keep package.json "version" in step (a test checks)
+const VERSION = 25;   // keep package.json "version" in step (a test checks)
 const providers = require('./providers').createProviders({ setting: config.PROVIDER_HOSTS, host: HOST, dataDir: DATA_DIR,
   savedLogins: () => savedLogins(), log: (...a) => log(...a), logErr: (...a) => logErr(...a), writePrivate: (...a) => writePrivate(...a) });
 const { knownProviderLink, learnHost, learnFromText } = providers;
@@ -638,7 +638,7 @@ function waitForSlot(key, max, sid, cb, url) {
 
 const sharedSettings = require('./settings').createSettings({ pin: PIN, file: SETTINGS_FILE, vault, people,
   personOf: (...a) => personOf(...a), canManage: (...a) => canManage(...a), log, logErr, writePrivate, lockDown, uploads });
-const { settings, savedLogins, realLinks, standInText, learnFrom, seesLogins, bucketFor, adoptSharedSettings, saveSettings, handleSettings } = sharedSettings;
+const { settings, savedLogins, knownLogins, realLinks, standInText, learnFrom, seesLogins, bucketFor, adoptSharedSettings, saveSettings, handleSettings } = sharedSettings;
 lockDownAll();
 
 // ── The Plex tuner (tuner.js): its own listener on TUNER_PORT, off unless set ──
@@ -651,7 +651,7 @@ const loginId = login => {
   }
 };
 const tuner = require('./tuner').createTuner({
-  dataDir: DATA_DIR, savedLogins, loginId, clients: TUNER_CLIENTS,
+  dataDir: DATA_DIR, savedLogins, knownLogins, loginId, clients: TUNER_CLIENTS,
   playlistUrlOf: l => l.mode === 'xtream'
     ? `${l.url}/get.php?username=${encodeURIComponent(l.user)}&password=${encodeURIComponent(l.pass)}&type=m3u_plus&output=ts` : l.url,
   guideUrlOf: l => l.mode === 'xtream'

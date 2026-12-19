@@ -153,6 +153,7 @@ function m3uReader() {
  * @param {object} o
  * @param {string} o.dataDir
  * @param {() => object[]} o.savedLogins             the real saved logins (server side only)
+ * @param {() => object[]} [o.knownLogins]           every login known ({user, pass}), for plexLogoLink
  * @param {(login: object) => string} o.loginId      host|account tag for a saved login
  * @param {(login: object) => string} o.playlistUrlOf
  * @param {(login: object) => string} o.guideUrlOf   the login's XMLTV address ('' if none)
@@ -414,7 +415,8 @@ function createTuner(o) {
           o.logErr('[TUNER] the guide could not be loaded:', err.message);   // channels still listed, without shows
         }
       }
-      const logins = o.savedLogins();
+      // every login the proxy knows of, not only Xtream ones (M3U links, uploaded lists: security review 2026-12-18, F12)
+      const logins = o.knownLogins ? o.knownLogins() : o.savedLogins();
       const parts = ['<?xml version="1.0" encoding="UTF-8"?>\n<tv generator-info-name="CRUMBELTON">\n'];
       for (const ch of v.lineup) {
         const logoLink = plexLogoLink(ch.logo, { logins, allowPrivate: o.allowPrivate });

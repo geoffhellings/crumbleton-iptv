@@ -5,6 +5,19 @@ that only take effect after the proxy is restarted; page changes need only a bro
 
 ## Unreleased
 
+## v25 (2026-12-19)
+
+- Fix: the account menu and the bell opened underneath the TV guide (and under Home), so clicking them seemed to do nothing there. The top bar now sits above both.
+- When CRUMBELTON itself goes away for a moment (restarting for an update, the network), the player now says "Lost the connection to CRUMBELTON", waits up to 5 minutes for it to come back, then reconnects with all three tries. It used to say "Provider returned HTTP -1", use up its tries in seconds (often after just one), and mark the channel offline.
+- Security: when a sign-in service in front of the proxy lets someone in, the server log names the account (the address it signed in); the profiles page now says to give every grown-up's profile a PIN when there's a kid's profile (security review F16). (Restart)
+- Fix: two saved logins with the same username and password on different servers each get their own stand-ins, so switching to the second TV service works (security review F15). (Restart)
+- Security: Plex's guide leaves out a channel logo whose link holds any login the proxy knows (M3U links and uploaded lists too, not only Xtream logins) (security review F12). (Restart)
+- Security: a series only counts and lists recordings its own profile still has, so one you left no longer shows up under your series (security review F10). (Restart)
+- Security: asking to record a show someone else already records still shares the one recording, but the answer no longer says it was there already, and a profile is never shown who else has a shared recording, which device asked for it or their series (only an admin sees that) (security review F9). (Restart)
+- Security: a saved login moved to another server no longer takes its real username and password along: it has to be typed again there (security review F8). (Restart)
+- Profile form: it no longer moves the cursor to Name a moment after opening if you've already clicked into another box (a quick click into the block search could lose its first letters to Name). This was also why the kid's-profile browser test failed now and then on GitHub.
+- Tests: the vault check changed one character of a sealed value to "tamper" with it, but chose the new letter by looking at the wrong character, so 1 run in 60 it changed nothing and failed. The page and the vault were fine.
+
 ## v24 (2026-12-18)
 
 - Security: a saved M3U link with its login in another form (…/playlist/<user>/<pass>/m3u_plus, user:pass@host) now reaches screens that aren't admin with stand-ins, in Settings and in the channel list; and when a link shows no login at all (a token link), the logins in the channels it lists are learned as the list goes by and replaced before it reaches the screen (kept sealed on the server so those links keep playing after a restart) (security review F2). (Restart)

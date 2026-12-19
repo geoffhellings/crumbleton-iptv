@@ -95,3 +95,15 @@ test('SIGNIN_HEADER refuses to start without a trusted proxy or a PIN', () => {
     assert.match(r.stderr, why);
   }
 });
+
+test('the server log names the account the proxy in front signed in (security review F16)', async () => {
+  const px = await fresh({ TRUSTED_PROXIES: '127.0.0.1' });
+  const lines = [], orig = console.log;
+  console.log = (...a) => { lines.push(a.join(' ')); };
+  try {
+    const r = await visit(px, { [HEADER]: 'someone@example.com', 'Sec-Fetch-Site': 'same-origin' });
+    assert.equal(r.status, 303);
+  } finally { console.log = orig; stop(px); }
+  assert.ok(lines.some(l => /\[LOGIN\] signed in by the proxy in front as someone@example\.com from/.test(l)), lines.join('\n'));
+  assert.ok(!lines.some(l => l.includes(PIN)), 'never the PIN');
+});

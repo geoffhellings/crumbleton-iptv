@@ -196,7 +196,9 @@ function createSettings({ pin: PIN, file: SETTINGS_FILE, vault, people, personOf
     if (!Array.isArray(v)) return v;
     const ins = loginStandIns();
     return v.map(p => {
-      const l = p && ins.find(x => (x.login && x.login === p) || (p.user && x.user === p.user && x.pass === p.pass));
+      // its own entry first: two logins with the same user/pass on different hosts each keep their own stand-ins
+      // (security review 2026-12-18, F15)
+      const l = p && (ins.find(x => x.login && x.login === p) || ins.find(x => p.user && x.user === p.user && x.pass === p.pass));
       if (!l) return p;
       // an M3U link or uploaded playlist: the login is only in the link
       if (p.mode === 'm3u' && !p.user) return Object.assign({}, p, { url: typeof p.url === 'string' ? standInText(p.url) : p.url });
@@ -214,7 +216,12 @@ function createSettings({ pin: PIN, file: SETTINGS_FILE, vault, people, personOf
       if (!l && (/^cb[up][0-9a-f]{12}$/.test(p0.user || '') || /^cb[up][0-9a-f]{12}$/.test(p0.pass || ''))) continue;   // a stand-in for a login gone since
       const p = Object.assign({}, p0);
       delete p.shown;
-      if (l) { p.user = l.user; p.pass = l.pass; if (typeof p.url === 'string') p.url = realLinks(p.url); }
+      // the real login goes back only to its own host: a login moved to another server must be typed again, or an
+      // admin who sees only stand-ins could send it to a server of their own (security review 2026-12-18, F8)
+      let host = '';
+      try { host = new URL(p0.url).host.toLowerCase(); } catch (e) {}
+      if (l && l.host && host !== l.host) { p.user = ''; p.pass = ''; if (typeof p.url === 'string' && /cb[up][0-9a-f]{12}/.test(p.url)) continue; }
+      else if (l) { p.user = l.user; p.pass = l.pass; if (typeof p.url === 'string') p.url = realLinks(p.url); }
       else if (typeof p.url === 'string' && /cb[up][0-9a-f]{12}/.test(p.url)) {   // an M3U link with stand-ins in it
         p.url = realLinks(p.url);
         if (/cb[up][0-9a-f]{12}/.test(p.url)) continue;   // its login is gone since
@@ -292,7 +299,10 @@ function createSettings({ pin: PIN, file: SETTINGS_FILE, vault, people, personOf
   }
 
 
-  return { settings, SYNC_KEYS, PERSON_KEYS, savedLogins, realLinks, standInText, learnFrom, standInProfiles, realProfiles, seesLogins,
+  // every login the proxy knows of (saved, in M3U links, in uploaded lists, learned): for checks like plexLogoLink
+  const knownLogins = () => loginStandIns().map(l => ({ user: l.user, pass: l.pass }));
+
+  return { settings, SYNC_KEYS, PERSON_KEYS, savedLogins, knownLogins, realLinks, standInText, learnFrom, standInProfiles, realProfiles, seesLogins,
     bucketFor, adoptSharedSettings, saveSettings, settingsForClient, handleSettings };
 }
 

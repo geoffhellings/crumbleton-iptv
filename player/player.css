@@ -2631,3 +2631,8 @@ body.no-manage .m3u-file-row { display: none !important; }
 .acct-menu .acct-login-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .acct-menu .acct-login.cur, .acct-menu .acct-login.cur .ic { color: var(--accent); }
 .acct-menu .acct-login.cur .acct-val { color: var(--accent); font-size: 14px; }
+
+/* ── v48: the top bar's menus (account, bell) open above the guide and Home. The guide and Home cover the page area at
+   z-index 30 (Home's small picture at 31), so a top bar at 10 had its open menus drawn underneath them. 50 keeps it under
+   the modals (60) and the body-level pop-ups (channel menu 80, tips 90). ── */
+.topbar { position: relative; z-index: 50; }

@@ -139,8 +139,9 @@ test('recordings: each sees their own, the same show is shared, the admin sees a
   const show = { url: LIVE(), ch: 'Test pattern TS', title: 'Late Film', s: t + 3600, e: t + 7200 };
   const k = await (await post(robin, '/recordings', show)).json();
   const d = await (await post(dee, '/recordings', show)).json();
-  assert.equal(d.existed, true);
+  assert.equal(d.existed, false, 'not told that someone records it already (security review F9)');
   assert.equal(d.job.id, k.job.id, 'one recording, one stream');
+  assert.deepEqual(d.job.ownerNames, [], 'nor who');
   const solo = (await (await post(dee, '/recordings', { ...show, title: 'Dee only', s: t + 9000, e: t + 10000 })).json()).job;
   const kimList = (await get(robin, '/recordings')).list;
   assert.deepEqual(kimList.map(j => j.title), ['Late Film']);

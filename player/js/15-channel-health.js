@@ -86,7 +86,7 @@ function sittingEnd(how) {
 }
 /** A reason for giving up that says nothing about the channel */
 function notChannelsFault(why) {
-  return /limit|another screen/i.test(why || '') || (/HTTP 403/.test(why || '') && typeof kidLimited === 'function' && kidLimited());
+  return /limit|another screen|connection to CRUMBELTON/i.test(why || '') || (/HTTP 403/.test(why || '') && typeof kidLimited === 'function' && kidLimited());
 }
 window.addEventListener('pagehide', () => sittingEnd('left'));
 

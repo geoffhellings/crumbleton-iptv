@@ -1,6 +1,6 @@
 {
   "name": "crumbelton-proxy",
-  "version": "24.0.0",
+  "version": "25.0.0",
   "description": "CRUMBELTON local IPTV proxy server",
   "main": "server.js",
   "scripts": {

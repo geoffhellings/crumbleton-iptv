@@ -341,6 +341,21 @@ function createRecorder(o) {
       owners: ownersOf(j), ownerNames: ownersOf(j).map(p => (o.personName && o.personName(p)) || '').filter(Boolean), kept: !!j.kept, endedAt: j.endedAt || null, playable: !!(j.file && (a ? a.ix.segs.length : j.bytes)) };
   }
 
+  // What one screen is shown of a job: someone else's part of a shared recording (who else has it, which device asked
+  // for it, their series) only to an admin (security review 2026-12-18, F9)
+  function viewFor(req) {
+    const pid = personOf(req), all = !peopleOn() || isAdmin(req);
+    const myRule = id => { const r = series.find(x => x.id === id); return !!r && (!r.person || r.person === pid); };
+    return j => {
+      const v = view(j);
+      if (all) return v;
+      const tags = [v.series, ...v.seriesAlso].filter(t => t && myRule(t));
+      const others = ownersOf(j).some(p => p !== pid);
+      return Object.assign(v, { owners: v.owners.filter(p => p === pid), ownerNames: others ? [] : v.ownerNames, by: others ? '' : v.by,
+        series: tags[0] || null, seriesAlso: tags.slice(1) });
+    };
+  }
+
   // ── Create ──
   // body: { url, ch, title, desc, s, e (show start/end, seconds), now (bool), max }
   function add(body, by, seriesId, pid) {
@@ -381,11 +396,14 @@ function createRecorder(o) {
       // show would be listed under someone else's title, and that title shown to them; they get their own instead)
       const covers = j.start <= start && j.end >= end && (!peopleOn() || !ownersOf(j).length || (pid && owns(j, pid)));
       if ((showS != null && j.showStart === showS) || covers) {
+        // (the same show someone else records is shared, one recording and one stream, but the answer doesn't say it
+        // was there already: that would tell anyone who records what, F9)
+        const wasMine = !peopleOn() || !ownersOf(j).length || (pid && owns(j, pid));
         addOwner(j, pid, seriesId);
         // Asked for more extra time than it has: give it, when that fits (best effort; the job exists either way)
         if (extend > (j.extend || 0)) extendJob(j, extend, { force: !!body.force });
         save();
-        return { code: 200, job: j, existed: true };
+        return wasMine ? { code: 200, job: j, existed: true } : { code: 201, job: j };
       }
     }
     if (jobs.filter(j => j.status === 'scheduled').length >= 100) return { code: 400, error: 'Too many recordings scheduled' };
@@ -832,7 +850,8 @@ function createRecorder(o) {
   const b64 = s => { try { return Buffer.from(String(s || ''), 'base64').toString('utf8'); } catch (e) { return ''; } };
   const byRule = id => series.find(r => r.id === id);
   function viewRule(r) {
-    const mine = jobs.filter(j => inSeries(j, r.id));
+    // only recordings the rule's own person still has (security review 2026-12-18, F10)
+    const mine = jobs.filter(j => inSeries(j, r.id) && (!peopleOn() || !r.person || owns(j, r.person)));
     const next = mine.filter(j => j.status === 'scheduled' || j.status === 'recording').sort((a, b) => a.start - b.start)[0];
     return { id: r.id, ch: r.ch, title: r.title, keep: r.keep, skipRepeats: r.skipRepeats, extend: r.extend || 0, priority: r.priority || 'normal', error: r.error || '', created: r.created,
       checked: r.checked || null, recorded: mine.filter(j => j.status === 'done').length, next: next ? (next.showStart || next.start) : null,
@@ -1067,7 +1086,7 @@ function createRecorder(o) {
         const d = freeBytes();
         const pid = personOf(req), admin = isAdmin(req);
         const mineSeries = r => !peopleOn() || admin || (r.person || '') === pid;
-        json(res, 200, { list: jobs.filter(x => canSee(x, req)).map(view).sort((x, y) => y.start - x.start), series: series.filter(mineSeries).map(viewRule),
+        json(res, 200, { list: jobs.filter(x => canSee(x, req)).map(viewFor(req)).sort((x, y) => y.start - x.start), series: series.filter(mineSeries).map(viewRule),
           me: pid || null, everyone: peopleOn() && admin,
           limit: settings.limit, used: usedBytes(), canSetLimit: admin,
           autoDeleted: autoDeleted.filter(d => !peopleOn() || admin || (d.owners || []).includes(pid)), free: Number.isFinite(d.free) ? d.free : null, total: d.total || null,
@@ -1082,7 +1101,7 @@ function createRecorder(o) {
           if (!ok) return json(res, 403, { error: 'That channel isn’t on this profile' });
           const r = add(body, who, null, personOf(req));
           if (r.error) return json(res, r.code, { error: r.error, conflicts: (r.conflicts || []).map(x => conflictView(x, req)), adjust: r.adjust || null });
-          json(res, r.code, { job: view(r.job), existed: !!r.existed });
+          json(res, r.code, { job: viewFor(req)(r.job), existed: !!r.existed });
         });
       });
       return true;
@@ -1096,7 +1115,7 @@ function createRecorder(o) {
           if (!ok) return json(res, 403, { error: 'That channel isn’t on this profile' });
           const r = addSeries(body, who, personOf(req));
           if (r.error) return json(res, r.code, { error: r.error });
-          checkSeries(r.rule).then(() => json(res, r.code, { series: viewRule(r.rule), list: jobs.filter(j => j.series === r.rule.id).map(view) }));
+          checkSeries(r.rule).then(() => json(res, r.code, { series: viewRule(r.rule), list: jobs.filter(j => j.series === r.rule.id && canSee(j, req)).map(viewFor(req)) }));
         });
       });
       return true;
@@ -1167,7 +1186,7 @@ function createRecorder(o) {
       }
       if (query.on === '1') j.priority = 'high'; else delete j.priority;
       save();
-      json(res, 200, { job: view(j) });
+      json(res, 200, { job: viewFor(req)(j) });
       return true;
     }
     if (pathname === '/recordings/extend') {
@@ -1181,7 +1200,7 @@ function createRecorder(o) {
         if (mins < (j.extend || 0) && sharedWithOthers(j) && !isAdmin(req)) return json(res, 403, { error: 'Someone else records this too, so it can only be made longer' });
         const r = extendJob(j, mins, { force: !!body.force });
         if (r.error) return json(res, r.code, { error: r.error, conflicts: (r.conflicts || []).map(x => conflictView(x, req)) });
-        json(res, 200, { job: view(r.job), moved: r.moved.map(x => conflictView(x, req)) });
+        json(res, 200, { job: viewFor(req)(r.job), moved: r.moved.map(x => conflictView(x, req)) });
       });
       return true;
     }

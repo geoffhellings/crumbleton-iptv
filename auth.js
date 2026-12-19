@@ -145,7 +145,9 @@ function createAuth({ pin: PIN, trustProxy: TRUST_PROXY, trustedProxies: TRUSTED
           res.end('<!DOCTYPE html><meta charset="utf-8"><meta name="color-scheme" content="dark"><meta http-equiv="refresh" content="0;url=/login"><title>CRUMBELTON</title>');
           return;
         }
-        log('[LOGIN] signed in by the proxy in front, from', clientIp(req));
+        // which account the proxy in front signed in, for an audit of who came in (security review 2026-12-18, F16;
+        // proxySignedIn checked it is one plain address)
+        log('[LOGIN] signed in by the proxy in front as', String(req.headers[SIGNIN_HEADER]).trim(), 'from', clientIp(req));
         res.writeHead(303, { Location: '/player', 'Cache-Control': 'no-store', 'Set-Cookie': authCookies(req, newSession(), SESSION_MAX_AGE / 1000) });
         res.end();
         return;

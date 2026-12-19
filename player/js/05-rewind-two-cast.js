@@ -394,7 +394,7 @@ function startSecond() {
     });
     p.attachMediaElement(v); p.load();
     safePlay(v, () => p.play());
-    p.on(mpegts.Events.ERROR, (type, detail, info) => { if (t.mpegts === p) fail(info && info.code, info && info.code ? `Provider returned HTTP ${info.code}` : (detail || type)); });
+    p.on(mpegts.Events.ERROR, (type, detail, info) => { if (t.mpegts === p) fail(info && info.code, failWhy(info && info.code, detail || type)); });
   } else { closeSecond(true); toast('This browser can’t play a second channel', 4000); }
 }
 function stopSecondPlayer() {

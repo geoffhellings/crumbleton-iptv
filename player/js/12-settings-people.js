@@ -299,7 +299,12 @@ function editPerson(id) {
     <p class="pp-err" id="pp-err" role="alert"></p>
     <div class="modal-actions"><button class="primary" data-id="${esc(id)}" data-click="savePerson(this.dataset.id)">${p ? 'Save' : first ? 'Create' : 'Add profile'}</button>
       <button data-click="closeModal()">Cancel</button></div>`);
-  setTimeout(() => document.getElementById('pp-name').focus(), 30);
+  // Name first, unless a field in the form already has focus (a quick click or typing there would lose its letters)
+  setTimeout(() => {
+    const a = document.activeElement, box = document.getElementById('modal');
+    if (a && a !== box && box.contains(a) && a.matches('input, textarea, select')) return;
+    const n = document.getElementById('pp-name'); if (n) n.focus();
+  }, 30);
   if (document.getElementById('al-list')) toggleAllowCat();
   renderBlockList();
 }
