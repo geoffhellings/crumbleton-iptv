@@ -43,12 +43,12 @@ test('helpers: adult names, channel keys, the playlist', () => {
 });
 
 let alex, robin, ids = {};
-test('setup: Alex (admin), Dee (adult, PIN), Robin (kid: US Locals only); a saved login', async () => {
+test('setup: Alex (admin), Sam (adult, PIN), Robin (kid: US Locals only); a saved login', async () => {
   alex = await signIn();
   alex = follow(await fetch(px.base + '/admin/unlock', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: alex }, body: 'pin=' + ADMIN_PIN }), alex);
   assert.equal((await post(alex, '/people/save', { name: 'Alex', pin: '4321' })).status, 400, 'an admin’s PIN: 6 or more');
   ids.alex = (await (await post(alex, '/people/save', { name: 'Alex', pin: '432100' })).json()).person.id;
-  ids.dee = (await (await post(alex, '/people/save', { name: 'Dee', pin: '1234' })).json()).person.id;
+  ids.sam = (await (await post(alex, '/people/save', { name: 'Sam', pin: '1234' })).json()).person.id;
   assert.equal((await post(alex, '/people/save', { name: 'Bad', kids: true, admin: true })).status, 400, 'a kid can’t be an admin');
   const k = await (await post(alex, '/people/save', { name: 'Robin', kids: true, allow: ['US Locals', 'US Locals', 7] })).json();
   ids.robin = k.person.id;
@@ -138,7 +138,7 @@ test('an adult’s PIN opens everything for the sitting; ending it limits again'
   assert.equal((await post(robin, '/people/override', { pin: '0000' })).status, 401);
   assert.equal((await post(robin, '/people/override', { pin: PIN })).status, 401, 'the house PIN is not a grown-up’s PIN');
   const ov = await post(robin, '/people/override', { pin: '1234' });
-  assert.equal(ov.status, 200, 'Dee’s PIN');
+  assert.equal(ov.status, 200, 'Sam’s PIN');
   robin = follow(ov, robin);
   assert.equal((await get(robin, '/me')).limited, false);
   assert.equal(await play(robin, 3), 200);
@@ -161,7 +161,7 @@ test('a kid’s screen stays limited: leaving, or a grown-up’s profile without
   assert.equal((await noPin.json()).adultPin, true);
   assert.equal((await post(robin, `/people/pick?id=${ids.ann}`, { pin: '0000' })).status, 401);
   assert.equal(await play(robin, 3), 403);
-  const ok = await post(robin, `/people/pick?id=${ids.ann}`, { pin: '1234' });   // Dee's PIN: a grown-up's
+  const ok = await post(robin, `/people/pick?id=${ids.ann}`, { pin: '1234' });   // Sam's PIN: a grown-up's
   assert.equal(ok.status, 200);
   robin = follow(ok, robin);
   assert.equal((await get(robin, '/me')).limited, false);

@@ -28,16 +28,16 @@ const CH = n => `http://127.0.0.1:${port()}/live/${USER}/${PASS}/${n}.ts`;   // 
 const H = 3600;
 const clearAll = async c => { for (const j of (await get(c, '/recordings')).list) await post(c, `/recordings/delete?id=${j.id}`); };
 
-let alex, robin, dee;
+let alex, robin, sam;
 const ids = {};
-test('setup: Alex (admin), Robin and Dee', async () => {
+test('setup: Alex (admin), Robin and Sam', async () => {
   alex = await signIn();
   alex = follow(await fetch(px.base + '/admin/unlock', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: alex }, body: 'pin=' + ADMIN_PIN }), alex);
   ids.alex = (await (await post(alex, '/people/save', { name: 'Alex', pin: '432100' })).json()).person.id;
   ids.robin = (await (await post(alex, '/people/save', { name: 'Robin' })).json()).person.id;
-  ids.dee = (await (await post(alex, '/people/save', { name: 'Dee' })).json()).person.id;
+  ids.sam = (await (await post(alex, '/people/save', { name: 'Sam' })).json()).person.id;
   robin = await signIn(); robin = follow(await post(robin, `/people/pick?id=${ids.robin}`, {}), robin);
-  dee = await signIn(); dee = follow(await post(dee, `/people/pick?id=${ids.dee}`, {}), dee);
+  sam = await signIn(); sam = follow(await post(sam, `/people/pick?id=${ids.sam}`, {}), sam);
 });
 
 test('overloads and needAt: stretches over the limit, merged; the same channel once', () => {
@@ -103,27 +103,27 @@ test('scheduling into a clash: refused with what is in the way and a shorter tim
 
 test('someone else’s recording in a clash: only its time; their clashes aren’t in your list', async () => {
   const t = Math.floor(Date.now() / 1000);
-  await post(dee, '/recordings', { url: CH(1), ch: 'KMGH ABC', title: 'Dee Private', s: t + 30 * H, e: t + 31 * H, max: 1 });
+  await post(sam, '/recordings', { url: CH(1), ch: 'KMGH ABC', title: 'Sam Private', s: t + 30 * H, e: t + 31 * H, max: 1 });
   const r = await post(robin, '/recordings', { url: CH(2), ch: 'KUSA NBC', title: 'Robin Show', s: t + 30 * H, e: t + 31 * H, max: 1 });
   assert.equal(r.status, 409);
   const body = await r.text();
-  assert.ok(!body.includes('Dee Private') && !body.includes('KMGH'), 'nothing of Dee’s but the time');
+  assert.ok(!body.includes('Sam Private') && !body.includes('KMGH'), 'nothing of Sam’s but the time');
   assert.equal(JSON.parse(body).conflicts[0].other, true);
   await post(robin, '/recordings', { url: CH(2), ch: 'KUSA NBC', title: 'Robin Show', s: t + 30 * H, e: t + 31 * H, max: 1, force: true });
   const k = await get(robin, '/recordings');
   assert.equal(k.conflicts.length, 1);
   assert.deepEqual(k.conflicts[0].jobs.map(j => j.title || (j.other && 'other')).sort(), ['Robin Show', 'other']);
-  assert.ok(!JSON.stringify(k).includes('Dee Private'));
-  // Dee sees it too (hers is in it), Robin's only by its time
-  const d = await get(dee, '/recordings');
-  assert.deepEqual(d.conflicts[0].jobs.map(j => j.title || (j.other && 'other')).sort(), ['Dee Private', 'other']);
+  assert.ok(!JSON.stringify(k).includes('Sam Private'));
+  // Sam sees it too (hers is in it), Robin's only by its time
+  const d = await get(sam, '/recordings');
+  assert.deepEqual(d.conflicts[0].jobs.map(j => j.title || (j.other && 'other')).sort(), ['Sam Private', 'other']);
   // Alex sees both
-  assert.deepEqual((await get(alex, '/recordings')).conflicts[0].jobs.map(j => j.title).sort(), ['Dee Private', 'Robin Show']);
+  assert.deepEqual((await get(alex, '/recordings')).conflicts[0].jobs.map(j => j.title).sort(), ['Robin Show', 'Sam Private']);
   await clearAll(alex);
   // A clash between two people neither of whom is you: not in your list
   await post(robin, '/recordings', { url: CH(1), ch: 'KMGH ABC', title: 'A', s: t + 40 * H, e: t + 41 * H, max: 1 });
   await post(robin, '/recordings', { url: CH(2), ch: 'KUSA NBC', title: 'B', s: t + 40 * H, e: t + 41 * H, max: 1, force: true });
-  assert.deepEqual((await get(dee, '/recordings')).conflicts, []);
+  assert.deepEqual((await get(sam, '/recordings')).conflicts, []);
   await clearAll(alex);
 });
 
@@ -155,7 +155,7 @@ test('priority: a normal recording gives way to a high-priority one it would lea
   px.getRecorder().tick();
   assert.equal((await get(robin, '/recordings')).list.find(j => j.id === lo2.id).status, 'recording', 'running: never stopped');
   // Only yours (or an admin)
-  assert.equal((await post(dee, `/recordings/priority?id=${hi2.id}&on=0`)).status, 404);
+  assert.equal((await post(sam, `/recordings/priority?id=${hi2.id}&on=0`)).status, 404);
   assert.equal((await post(robin, `/recordings/priority?id=${lo2.id}&on=1`)).status, 200);
   assert.equal((await fetch(`${px.base}/recordings/priority?id=${lo2.id}&on=1`, { headers: { Cookie: robin } })).status, 405);
   await clearAll(alex);
@@ -184,7 +184,7 @@ test('people watching would leave one of yours without a stream: a warning, and 
   const w = (await get(robin, '/recordings')).warnings;
   assert.deepEqual(w.map(x => [x.id, x.viewers, x.max]), [[r.id, 1, 1]], 'only the one due within 30 minutes');
   assert.ok(!w.some(x => x.id === later.id));
-  assert.deepEqual((await get(dee, '/recordings')).warnings, [], 'not Dee’s');
+  assert.deepEqual((await get(sam, '/recordings')).warnings, [], 'not Sam’s');
   ac.abort();
   await clearAll(alex);
 });

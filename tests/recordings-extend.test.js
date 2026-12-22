@@ -27,18 +27,18 @@ const OTHER = () => prov.base + '/vid/ac3.ts';
 const MIN = 60000;
 const H = 3600;
 
-let alex, robin, dee;
+let alex, robin, sam;
 const ids = {};
-test('setup: Alex (admin), Robin and Dee', async () => {
+test('setup: Alex (admin), Robin and Sam', async () => {
   alex = await signIn();
   alex = follow(await fetch(px.base + '/admin/unlock', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: alex }, body: 'pin=' + ADMIN_PIN }), alex);
   ids.alex = (await (await post(alex, '/people/save', { name: 'Alex', pin: '432100' })).json()).person.id;
   ids.robin = (await (await post(alex, '/people/save', { name: 'Robin' })).json()).person.id;
-  ids.dee = (await (await post(alex, '/people/save', { name: 'Dee' })).json()).person.id;
+  ids.sam = (await (await post(alex, '/people/save', { name: 'Sam' })).json()).person.id;
   robin = await signIn();
   robin = follow(await post(robin, `/people/pick?id=${ids.robin}`, {}), robin);
-  dee = await signIn();
-  dee = follow(await post(dee, `/people/pick?id=${ids.dee}`, {}), dee);
+  sam = await signIn();
+  sam = follow(await post(sam, `/people/pick?id=${ids.sam}`, {}), sam);
 });
 
 test('peakNeed: counts each channel once at a time, only within the window', () => {
@@ -133,24 +133,24 @@ test('the same channel’s next recording keeps its times, also when the extra t
 test('profiles: only the owner or an admin; someone else’s recording in the way has no title; shared → only longer', async () => {
   const t = Math.floor(Date.now() / 1000);
   const k = (await (await post(robin, '/recordings', { url: LIVE(), ch: 'Test pattern TS', title: 'Robin Show', s: t + 50 * H, e: t + 51 * H, max: 1 })).json()).job;
-  await post(dee, '/recordings', { url: OTHER(), ch: 'Other channel', title: 'Dee Secret', s: t + 51 * H + 600, e: t + 52 * H, max: 1 });
+  await post(sam, '/recordings', { url: OTHER(), ch: 'Other channel', title: 'Sam Secret', s: t + 51 * H + 600, e: t + 52 * H, max: 1 });
   const r = await post(robin, `/recordings/extend?id=${k.id}`, { mins: 30 });
   assert.equal(r.status, 409);
   const body = await r.text();
-  assert.ok(!body.includes('Dee Secret') && !body.includes('Other channel'), 'nothing of Dee’s but the time');
+  assert.ok(!body.includes('Sam Secret') && !body.includes('Other channel'), 'nothing of Sam’s but the time');
   const c = JSON.parse(body).conflicts;
   assert.equal(c.length, 1);
   assert.equal(c[0].other, true);
   assert.ok(c[0].start > 0 && c[0].end > c[0].start);
   // Alex (admin) sees what it is
-  assert.equal((await (await post(alex, `/recordings/extend?id=${k.id}`, { mins: 30 })).json()).conflicts[0].title, 'Dee Secret');
-  assert.equal((await post(dee, `/recordings/extend?id=${k.id}`, { mins: 5 })).status, 404, 'Dee can’t see Robin’s');
-  // Dee records Robin's show too: one recording, both own it
-  const shared = (await (await post(dee, '/recordings', { url: LIVE(), ch: 'Test pattern TS', title: 'Robin Show', s: t + 50 * H, e: t + 51 * H, max: 1 })).json());
+  assert.equal((await (await post(alex, `/recordings/extend?id=${k.id}`, { mins: 30 })).json()).conflicts[0].title, 'Sam Secret');
+  assert.equal((await post(sam, `/recordings/extend?id=${k.id}`, { mins: 5 })).status, 404, 'Sam can’t see Robin’s');
+  // Sam records Robin's show too: one recording, both own it
+  const shared = (await (await post(sam, '/recordings', { url: LIVE(), ch: 'Test pattern TS', title: 'Robin Show', s: t + 50 * H, e: t + 51 * H, max: 1 })).json());
   assert.equal(shared.job.id, k.id);
-  assert.equal((await post(dee, `/recordings/extend?id=${k.id}`, { mins: 5 })).status, 200, 'longer for everyone: fine');
+  assert.equal((await post(sam, `/recordings/extend?id=${k.id}`, { mins: 5 })).status, 200, 'longer for everyone: fine');
   const shorter = await post(robin, `/recordings/extend?id=${k.id}`, { mins: 0 });
-  assert.equal(shorter.status, 403, 'Dee records it too');
+  assert.equal(shorter.status, 403, 'Sam records it too');
   assert.match((await shorter.json()).error, /only be made longer/);
   assert.equal((await post(alex, `/recordings/extend?id=${k.id}`, { mins: 0 })).status, 200, 'an admin can');
   // Asking for the same show with more extra time gives it the extra time

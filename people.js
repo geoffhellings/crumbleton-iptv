@@ -1,4 +1,4 @@
-// Viewing profiles ("people"): Alex, Robin, Dee… Each has a name, a colour, an optional PIN and may be an
+// Viewing profiles ("people"): Alex, Robin, Sam… Each has a name, a colour, an optional PIN and may be an
 // admin. Kept in DATA_DIR/people.json; a PIN is kept only as a scrypt hash with its own salt.
 // Which person a browser is (its session's `person`) and what is kept per person (favourites, recordings…)
 // are handled by server.js and recorder.js; this file only keeps the list and checks PINs.

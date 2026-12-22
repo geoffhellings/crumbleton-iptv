@@ -162,7 +162,7 @@ async function endKidOpen() {
 }
 
 // ═════════ VIEWING PROFILES (who's watching) ═════════
-// Alex, Robin, Dee… The proxy keeps the list (people.js) and which person this browser is (its session).
+// Alex, Robin, Sam… The proxy keeps the list (people.js) and which person this browser is (its session).
 // Favourites, recent, reminders, categories and recordings are kept per person on the proxy; this browser
 // keeps a copy of the current person's, so it forgets them when the person changes (forgetPersonData).
 const PERSON_LOCAL = ['crumbelton_favs', 'crumbelton_home', 'crumbelton_hidden', 'crumbelton_recent', 'crumbelton_sort',

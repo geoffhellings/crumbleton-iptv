@@ -25,7 +25,7 @@ const unlock = c => fetch(px.base + '/admin/unlock', { method: 'POST', headers: 
 const favs = (list, t = Date.now()) => ({ crumbelton_favs: { v: list, t } });
 const LIVE = () => prov.base + '/vid/live.ts';
 
-let alex, robin, dee, ids = {};
+let alex, robin, sam, ids = {};
 test('the first profile: admin only, needs a PIN, and takes over what was shared', async () => {
   alex = await signIn();
   await post(alex, '/settings', favs(['abc|1']));   // before profiles: the shared copy
@@ -56,23 +56,23 @@ test('the first profile: admin only, needs a PIN, and takes over what was shared
   assert.equal((await get(other, '/me')).manage, false);
 });
 
-test('Alex adds Robin (no PIN) and Dee (PIN); picking checks the PIN; ADMIN_PIN opens an admin profile', async () => {
+test('Alex adds Robin (no PIN) and Sam (PIN); picking checks the PIN; ADMIN_PIN opens an admin profile', async () => {
   ids.robin = (await (await post(alex, '/people/save', { name: 'Robin' })).json()).person.id;
-  ids.dee = (await (await post(alex, '/people/save', { name: 'Dee', pin: '1234', color: '#e5484d' })).json()).person.id;
+  ids.sam = (await (await post(alex, '/people/save', { name: 'Sam', pin: '1234', color: '#e5484d' })).json()).person.id;
   assert.equal((await post(alex, '/people/save', { name: 'robin' })).status, 400, 'names are unique');
   const list = (await get(alex, '/people')).list;
-  assert.deepEqual(list.map(p => [p.name, p.admin, p.hasPin]), [['Alex', true, true], ['Robin', false, false], ['Dee', false, true]]);
+  assert.deepEqual(list.map(p => [p.name, p.admin, p.hasPin]), [['Alex', true, true], ['Robin', false, false], ['Sam', false, true]]);
   assert.ok(!JSON.stringify(list).includes('salt'), 'no PIN hashes handed out');
   assert.ok(!fs.readFileSync(path.join(process.env.DATA_DIR, 'people.json'), 'utf8').includes('1234'), 'PINs are kept only as hashes');
 
-  robin = await signIn(); dee = await signIn();
+  robin = await signIn(); sam = await signIn();
   let r1 = await post(robin, `/people/pick?id=${ids.robin}`, {});
   assert.equal(r1.status, 200); robin = follow(r1, robin);
-  assert.equal((await post(dee, `/people/pick?id=${ids.dee}`, { pin: '9999' })).status, 401);
-  r1 = await post(dee, `/people/pick?id=${ids.dee}`, { pin: '1234' });
-  assert.equal(r1.status, 200); assert.notEqual(follow(r1, dee), dee, 'a new cookie with the profile'); dee = follow(r1, dee);
-  assert.equal((await post(dee, `/people/pick?id=${ids.dee}`, {})).status, 200, 'the screen remembers Dee: no PIN to open her again');
-  assert.equal((await post(robin, `/people/pick?id=${ids.dee}`, {})).status, 401, 'but another screen needs it');
+  assert.equal((await post(sam, `/people/pick?id=${ids.sam}`, { pin: '9999' })).status, 401);
+  r1 = await post(sam, `/people/pick?id=${ids.sam}`, { pin: '1234' });
+  assert.equal(r1.status, 200); assert.notEqual(follow(r1, sam), sam, 'a new cookie with the profile'); sam = follow(r1, sam);
+  assert.equal((await post(sam, `/people/pick?id=${ids.sam}`, {})).status, 200, 'the screen remembers Sam: no PIN to open her again');
+  assert.equal((await post(robin, `/people/pick?id=${ids.sam}`, {})).status, 401, 'but another screen needs it');
   let g2 = await signIn();
   assert.equal((await post(g2, `/people/pick?id=${ids.alex}`, {})).status, 401);
   r1 = await post(g2, `/people/pick?id=${ids.alex}`, { pin: ADMIN_PIN });
@@ -88,7 +88,7 @@ test('the sign-in page asks for the house PIN first: profiles are picked after, 
   const form = body => fetch(px.base + '/login', { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
   const page = await (await fetch(px.base + '/login')).text();
   assert.match(page, /Enter the house PIN/);
-  for (const n of ['Alex', 'Robin', 'Dee']) assert.ok(!page.includes(n), 'no profiles before the house PIN: ' + n);
+  for (const n of ['Alex', 'Robin', 'Sam']) assert.ok(!page.includes(n), 'no profiles before the house PIN: ' + n);
   assert.ok(!/<script/i.test(page));
   // a profile without a PIN is no way in
   assert.equal((await form('person=' + ids.robin)).status, 401);
@@ -138,40 +138,40 @@ test('recordings: each sees their own, the same show is shared, the admin sees a
   const t = Date.now() / 1000;
   const show = { url: LIVE(), ch: 'Test pattern TS', title: 'Late Film', s: t + 3600, e: t + 7200 };
   const k = await (await post(robin, '/recordings', show)).json();
-  const d = await (await post(dee, '/recordings', show)).json();
+  const d = await (await post(sam, '/recordings', show)).json();
   assert.equal(d.existed, false, 'not told that someone records it already (security review F9)');
   assert.equal(d.job.id, k.job.id, 'one recording, one stream');
   assert.deepEqual(d.job.ownerNames, [], 'nor who');
-  const solo = (await (await post(dee, '/recordings', { ...show, title: 'Dee only', s: t + 9000, e: t + 10000 })).json()).job;
+  const solo = (await (await post(sam, '/recordings', { ...show, title: 'Sam only', s: t + 9000, e: t + 10000 })).json()).job;
   const kimList = (await get(robin, '/recordings')).list;
   assert.deepEqual(kimList.map(j => j.title), ['Late Film']);
-  assert.equal((await get(dee, '/recordings')).list.length, 2);
+  assert.equal((await get(sam, '/recordings')).list.length, 2);
   const all = await get(alex, '/recordings');
   assert.equal(all.everyone, true);
-  assert.deepEqual(all.list.find(j => j.id === k.job.id).ownerNames.sort(), ['Dee', 'Robin']);
-  // Robin can't touch Dee's own one
+  assert.deepEqual(all.list.find(j => j.id === k.job.id).ownerNames.sort(), ['Robin', 'Sam']);
+  // Robin can't touch Sam's own one
   assert.equal((await post(robin, `/recordings/delete?id=${solo.id}`)).status, 404);
-  // Robin takes the shared one off her list: Dee keeps it
+  // Robin takes the shared one off her list: Sam keeps it
   const del = await (await post(robin, `/recordings/delete?id=${k.job.id}`)).json();
   assert.equal(del.mineOnly, true);
   assert.equal((await get(robin, '/recordings')).list.length, 0);
-  assert.equal((await get(dee, '/recordings')).list.length, 2);
+  assert.equal((await get(sam, '/recordings')).list.length, 2);
   // a series is per person too
-  const sr = await post(robin, '/recordings/series', { url: LIVE() + '?other=1',   // another channel, so it doesn't overlap Dee's
+  const sr = await post(robin, '/recordings/series', { url: LIVE() + '?other=1',   // another channel, so it doesn't overlap Sam's
     ch: 'Test pattern TS', title: 'Daily Pattern', guide: { short: prov.base + '/player_api.php?action=get_short_epg' }, keep: 3 });
   assert.equal(sr.status, 201);
-  assert.equal((await get(dee, '/recordings')).series.length, 0);
+  assert.equal((await get(sam, '/recordings')).series.length, 0);
   assert.equal((await get(alex, '/recordings')).series[0].personName, 'Robin');
 });
 
 test('deleting a profile deletes its recordings and series, never the only admin or yourself', async () => {
   assert.equal((await post(alex, `/people/delete?id=${ids.alex}`)).status, 400);
   const before = (await get(alex, '/recordings')).list.length;
-  const r = await (await post(alex, `/people/delete?id=${ids.dee}`)).json();
+  const r = await (await post(alex, `/people/delete?id=${ids.sam}`)).json();
   assert.equal(r.deleted, true);
   assert.equal(r.recordings, 2);
   assert.equal((await get(alex, '/recordings')).list.length, before - 2);
-  assert.equal((await get(dee, '/me')).person, null, 'Dee’s screens go back to the picker');
+  assert.equal((await get(sam, '/me')).person, null, 'Sam’s screens go back to the picker');
   await post(alex, `/people/delete?id=${ids.robin}`);
   assert.equal((await get(alex, '/recordings')).series.length, 0);
   // Alex can't stop being the only admin

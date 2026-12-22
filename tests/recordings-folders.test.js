@@ -28,7 +28,7 @@ test('delete several at once: own only, Keep respected, running left, shared lea
   alex = follow(await fetch(px.base + '/admin/unlock', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: alex }, body: 'pin=' + ADMIN_PIN }), alex);
   await post(alex, '/people/save', { name: 'Alex', pin: '432100' });
   const kimId = (await (await post(alex, '/people/save', { name: 'Robin' })).json()).person.id;
-  const deeId = (await (await post(alex, '/people/save', { name: 'Dee' })).json()).person.id;
+  const samId = (await (await post(alex, '/people/save', { name: 'Sam' })).json()).person.id;
   let robin = await signIn();
   robin = follow(await post(robin, `/people/pick?id=${kimId}`, {}), robin);
 
@@ -41,9 +41,9 @@ test('delete several at once: own only, Keep respected, running left, shared lea
   job('aaaaaaaaa1', [kimId], { file: 'a.ts' });
   job('aaaaaaaaa2', [kimId], { status: 'missed' });
   job('aaaaaaaaa3', [kimId], { kept: true });
-  job('aaaaaaaaa4', [kimId, deeId]);
+  job('aaaaaaaaa4', [kimId, samId]);
   job('aaaaaaaaa5', [kimId], { status: 'scheduled', start: now + 86400e3, end: now + 90000e3 });
-  job('aaaaaaaaa6', [deeId]);
+  job('aaaaaaaaa6', [samId]);
 
   const r = await post(robin, '/recordings/delete-many', { ids: ['aaaaaaaaa1', 'aaaaaaaaa2', 'aaaaaaaaa3', 'aaaaaaaaa4', 'aaaaaaaaa5', 'aaaaaaaaa6', 'bbbbbbbbbb', 'aaaaaaaaa1'] });
   assert.equal(r.status, 200);
@@ -52,8 +52,8 @@ test('delete several at once: own only, Keep respected, running left, shared lea
   const left = jobsNow().map(j => j.id);
   assert.ok(!left.includes('aaaaaaaaa1') && !left.includes('aaaaaaaaa2'), 'deleted');
   assert.ok(left.includes('aaaaaaaaa3'), 'Keep');
-  assert.deepEqual(jobsNow().find(j => j.id === 'aaaaaaaaa4').owners, [deeId], 'still Dee’s');
-  assert.ok(left.includes('aaaaaaaaa5') && left.includes('aaaaaaaaa6'), 'coming up; Dee’s own');
+  assert.deepEqual(jobsNow().find(j => j.id === 'aaaaaaaaa4').owners, [samId], 'still Sam’s');
+  assert.ok(left.includes('aaaaaaaaa5') && left.includes('aaaaaaaaa6'), 'coming up; Sam’s own');
   await new Promise(res => setTimeout(res, 100));
   assert.ok(!fs.existsSync(path.join(recDir, 'a.ts')) && !fs.existsSync(path.join(recDir, 'a.ts.idx.json')), 'the video and its index are gone');
   assert.deepEqual((await get(robin, '/recordings')).list.map(j => j.id).sort(), ['aaaaaaaaa3', 'aaaaaaaaa5']);

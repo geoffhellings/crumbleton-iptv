@@ -11,7 +11,7 @@ test('new profiles take the first free colour; a chosen one is kept', async () =
   const a = await add('Ann'), b = await add('Bea'), c = await add('Cal');
   assert.deepEqual([a.color, b.color, c.color], COLORS.slice(0, 3));
   pp.removeOne(b.id);
-  const d = await add('Dee');
+  const d = await add('Sam');
   assert.equal(d.color, COLORS[1], 'the colour Bea left is free again, not a repeat of Ann or Cal');
   const e = await add('Eve', { color: COLORS[0] });
   assert.equal(e.color, COLORS[0], 'chosen on purpose: kept even if taken');
