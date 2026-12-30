@@ -5,6 +5,9 @@ that only take effect after the proxy is restarted; page changes need only a bro
 
 ## Unreleased
 
+- Simple view: viewer profiles can now open the Settings page too (the gear in the account menu). TV service and Plex tuner stay hidden; Administration shows only when an admin PIN is set, to unlock it.
+- Tests and two code comments: one example profile has a new, neutral name (nothing changes in the app).
+
 ## v25 (2026-12-19)
 
 - Fix: the account menu and the bell opened underneath the TV guide (and under Home), so clicking them seemed to do nothing there. The top bar now sits above both.

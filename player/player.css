@@ -1138,8 +1138,7 @@
   .set-line.acct-size { padding: 12px 16px; cursor: default; }
   .set-hint-in { display: block; font-size: 11px; color: var(--text-muted); font-weight: 400; }
   body.no-manage #set-disconnect { display: none !important; }
-  /* a viewer in Simple view has everything in the account menu; the Settings page is for whoever manages the service */
-  body.simple.no-manage #settings-btn,
+  /* a viewer in Simple view reaches the Settings page too (owner, 2026-12-29); the service-only parts (TV service, Admin, Plex) stay hidden by their own rules */
   body.simple.no-manage #set-tv, body.simple.no-manage .set-nav-tv, body.simple #proxy-status,
   body.simple #stream-status:not(:has(.err)):not(:has(.warn)) { display: none !important; }
   body.simple .remind-btn:has(.nx-lbl) { width: auto; gap: 5px; padding: 0 8px; }

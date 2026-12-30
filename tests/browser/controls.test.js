@@ -764,7 +764,7 @@ test('Simple view: the menu switch; fewer buttons (More shows the rest); plainer
   assert.equal(await page.isVisible('#acct-menu button:has-text("Keyboard shortcuts")'), false);
   assert.equal(await page.isVisible('#settings-btn'), true, 'whoever manages the service still has Settings');
   await js(() => document.body.classList.add('no-manage'));
-  assert.equal(await page.isVisible('#settings-btn'), false, 'a viewer has everything in this menu');
+  assert.equal(await page.isVisible('#settings-btn'), true, 'a viewer can open Settings too');
   await js(() => document.body.classList.remove('no-manage'));
   await page.keyboard.press('Escape'); await page.mouse.click(900, 300);
   // a plain hint on the empty picture; fewer buttons, the rest behind More

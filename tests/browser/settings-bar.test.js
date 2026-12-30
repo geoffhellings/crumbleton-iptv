@@ -87,3 +87,27 @@ test('Playback: buffer size, layout, guide with video, channel numbers', async (
   await js(() => closeSettings());
   assert.deepEqual(env.problems, []);
 });
+
+// A plain viewer (no manage) in Simple view can still reach the Settings page (owner, 2026-12-29); the service-only
+// sections (TV service, Administration, Plex tuner) stay out, as they already are for a viewer in the full view.
+test('a viewer in Simple view can open Settings, without the service-only sections', async () => {
+  const { ctx: vctx, page: vp } = await env.openPlayer();   // no saveAs → this browser does not manage the service
+  try {
+    await vp.evaluate(() => { localStorage.setItem('crumbelton_simple', 'true'); applySimple(); });
+    assert.equal(await vp.evaluate(() => document.body.classList.contains('simple') && document.body.classList.contains('no-manage')),
+      true, 'a plain viewer in Simple view');
+    // the Settings gear in the account menu is no longer hidden by CSS (its own computed display, not the menu's)
+    assert.notEqual(await vp.evaluate(() => getComputedStyle(document.getElementById('settings-btn')).display), 'none',
+      'the Settings gear is reachable');
+    await vp.evaluate(() => openSettings());
+    assert.equal(await vp.evaluate(() => { const b = document.querySelector('#set-nav button.on'); return b && b.dataset.sec; }),
+      'people', 'lands on a section the viewer is offered');
+    const items = await vp.evaluate(() => [...document.querySelectorAll('#set-nav button')].filter(b => b.offsetParent).map(b => b.textContent));
+    for (const t of ['Profiles', 'Appearance', 'Playback', 'Recordings', 'Streams', 'Diagnostics'])
+      assert.ok(items.includes(t), `${t} offered, in ${items.join(' | ')}`);
+    // service-only and full-view-only parts stay out (Administration still shows anyone who can unlock, as it does in the full view)
+    for (const t of ['TV service', 'Plex tuner', 'My channels', 'Keyboard shortcuts', 'Storage'])
+      assert.ok(!items.includes(t), `${t} should not be offered to a viewer in Simple view, in ${items.join(' | ')}`);
+    assert.deepEqual(env.problems, []);
+  } finally { await vctx.close(); }
+});

@@ -72,10 +72,10 @@ test('Alex adds Robin; Robin has her own favourites and no admin settings', asyn
   assert.ok(await until(async () => (await serverFavs()).length === 1), 'the favourite reached the proxy');
   await page.click('#acct-btn');
   assert.ok(await page.locator('#who-btn').isVisible());
-  // a profile added later starts in Simple view: the menu is all of Robin's settings
+  // a profile added later starts in Simple view; Settings is still in the menu
   assert.equal(await js(() => document.body.classList.contains('simple')), true, 'Simple view is on for Robin');
-  assert.equal(await page.isVisible('#settings-btn'), false);
-  await page.click('#acct-menu button:has-text("Simple view")');      // off: the Settings page is back
+  assert.equal(await page.isVisible('#settings-btn'), true, 'Settings is there in Simple view too');
+  await page.click('#acct-menu button:has-text("Simple view")');      // off: the full view
   await page.keyboard.press('Escape');
   await page.click('#acct-btn');
   await page.click('#acct-menu button:has-text("Settings")');
