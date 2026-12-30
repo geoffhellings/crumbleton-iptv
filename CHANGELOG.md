@@ -5,6 +5,8 @@ that only take effect after the proxy is restarted; page changes need only a bro
 
 ## Unreleased
 
+- Fix: on Who's watching, picking a profile and typing its PIN very quickly on a busy computer could open the current profile instead.
+- Channel load times: each channel row says how long the channel took to load the last times it was opened (or that it didn't), and while a channel loads the line over the picture counts the seconds and says what to expect. New channel order "Fastest to load", and "Hide channels that don't load" in the same menu (off by default; twice in a row, back after a week, never deleted). Leaving a channel after 8 seconds without a picture now counts as a slow start. (Restart)
 - Simple view: viewer profiles can now open the Settings page too (the gear in the account menu). TV service and Plex tuner stay hidden; Administration shows only when an admin PIN is set, to unlock it.
 - Tests and two code comments: one example profile has a new, neutral name (nothing changes in the app).
 

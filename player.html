@@ -356,8 +356,10 @@
           <div class="ch-sort-note">Channel order (this screen)</div>
           <div class="sort-option" data-chsort="provider" data-click="setChSort('provider')" title="The order your provider lists them"><span>Provider order</span><span class="check">✓</span></div>
           <div class="sort-option" data-chsort="watched" data-click="setChSort('watched')" title="The channels you watch most come first"><span>Most watched</span><span class="check">✓</span></div>
+          <div class="sort-option" data-chsort="fastest" data-click="setChSort('fastest')" title="By how long channels took to load the last few times someone opened them"><span>Fastest to load</span><span class="check">✓</span></div>
           <div class="sort-option" data-chsort="az" data-click="setChSort('az')"><span>A → Z</span><span class="check">✓</span></div>
           <div class="ch-sort-note">Favourites keep the order you drag them into; Recent stays newest first.</div>
+          <div class="sort-option ch-nums-opt" id="hide-failing-opt" role="menuitemcheckbox" aria-checked="false" data-click="toggleHideFailing()" title="Leaves out channels that didn’t load twice in a row. The end of the list shows them again, and each gets another chance after a week."><span>Hide channels that don’t load</span><span class="check">✓</span></div>
           <div class="sort-option ch-nums-opt" id="ch-nums-opt" role="menuitemcheckbox" aria-checked="false" data-click="toggleChNums()" title="The provider’s channel numbers beside each channel (typing a number jumps either way)"><span>Show channel numbers</span><span class="check">✓</span></div>
         </div>
       </div>
@@ -553,7 +555,7 @@
             <label title="How many hours fit across the screen"><span>Hours shown</span><select id="g-hours" data-change="setGuideHours(this.value)">
               <option value="2">2 hours</option><option value="3">3 hours</option><option value="4">4 hours</option><option value="6">6 hours</option></select></label>
             <label title="Channel order (this screen). Favourites keep your own order."><span>Channel order</span><select id="g-sort" data-change="setChSort(this.value)">
-              <option value="provider">Provider</option><option value="watched">Most watched</option><option value="az">A → Z</option></select></label>
+              <option value="provider">Provider</option><option value="watched">Most watched</option><option value="fastest">Fastest to load</option><option value="az">A → Z</option></select></label>
             <label title="Row size (this screen): compact fits more channels; names only drops the logos"><span>Rows</span><select id="g-rows" data-change="setGuideRows(this.value)">
               <option value="roomy">Roomy</option><option value="compact">Compact</option><option value="names">Compact, names only</option></select></label>
             <button class="g-view" id="g-view" data-click="toggleGuideView()" aria-pressed="false" title="Keep the channel playing above the guide while you browse (this screen)">With video</button>

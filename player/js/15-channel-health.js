@@ -26,6 +26,12 @@ function healthKeyOf(c) {
   }
   return null;
 }
+/** Plain M3U links are kept under a hash: have them all ready before the list is ordered by load time (3 s at most) */
+async function hashesReady() {
+  if (!Object.keys(state.health || {}).some(k => k.startsWith('h:'))) return;
+  for (const row of state.channels || []) for (const c of row.copies || [row]) healthKeyOf(c);
+  for (let i = 0; i < 30 && [...healthHashes.values()].includes(null); i++) await new Promise(r => setTimeout(r, 100));
+}
 function healthOf(c) { const k = healthKeyOf(c); return (k && state.health && state.health[k]) || null; }
 function healthWord(h) { return !h ? '' : h.score >= 85 ? 'Good' : h.score >= 60 ? 'Some trouble' : 'Unreliable'; }
 /** Where the trouble seems to come from, by how many screens saw it */
@@ -66,6 +72,8 @@ function sittingEnd(how) {
   const s = sitting;
   sitting = null;
   if (!s || how === 'skip') return;
+  // Left while the stream limit or the server itself held it up: says nothing about the channel
+  if (!s.firstAt && s.heldUp) return;
   const st = state.stats, video = document.getElementById('video-el');
   if (st && st.ch === s.row) {
     const mi = st.mi || {}, lv = st.level || {};
@@ -73,21 +81,25 @@ function sittingEnd(how) {
     s.kbps = Math.round((avgRate() || (st.rates.length ? st.rates[st.rates.length - 1].bps : 0)) / 1000);
   }
   const waited = Date.now() - s.t0;
-  const failed = how === 'failed' || (!s.firstAt && waited >= 20000);
-  if (!failed && !s.firstAt) return;   // flicked past before the picture came: nothing learned
+  // 'nodata': the provider answered but sent nothing. It can be the account's limit, so it counts as a wait, not a failure
+  const failed = how === 'failed' || (how !== 'nodata' && !s.firstAt && waited >= 20000);
+  if (!failed && !s.firstAt && waited < 8000) return;   // flicked past before the picture came: nothing learned
   const key = healthKeyOf(s.copy);
   if (!key) return;
   const body = { key, failed, startMs: s.firstAt ? s.firstAt - s.t0 : null, watchedSecs: s.firstAt ? Math.round((Date.now() - s.firstAt) / 1000) : 0,
                  stalls: s.stalls, reconnects: s.reconnects, height: s.height, kbps: s.kbps };
+  if (!failed && !s.firstAt) body.gaveUpMs = waited;
   fetch(`${PROXY}/channel-health`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     .then(r => r.ok ? r.json() : null)
-    .then(d => { if (d && d.health) (state.health || (state.health = {}))[d.key] = d.health; })
+    .then(d => { if (d && d.health) (state.health || (state.health = {}))[d.key] = d.health; refreshSpeedRow(s.row); })
     .catch(() => {});
 }
 /** A reason for giving up that says nothing about the channel */
 function notChannelsFault(why) {
   return /limit|another screen|connection to CRUMBELTON/i.test(why || '') || (/HTTP 403/.test(why || '') && typeof kidLimited === 'function' && kidLimited());
 }
+function sittingHeldUp(why) { if (sitting && !sitting.firstAt && notChannelsFault(why) && !NO_DATA.test(why)) sitting.heldUp = true; }
+const NO_DATA = /^No data from the provider/;
 window.addEventListener('pagehide', () => sittingEnd('left'));
 
 // ── Copy order ──
@@ -131,8 +143,93 @@ async function loadHealth() {
     state.health = d.channels || {};
     state.healthCanResetAll = !!d.canResetAll;
     if (copyBy() !== 'picture') reorderAllCopies();
+    await hashesReady();
+    speedSnap = null;
+    if (state.channels && state.channels.length) applyFilter(true);   // load times on the rows
   } catch {}
 }
+
+// ── Load times in the channel list ──
+// From the same history: how long the last few openings took. One slow start often isn't repeated (the provider may only
+// start a channel once someone opens it), so the words say what happened, a single opening moves a channel only a
+// little in "Fastest first", and only channels that didn't load twice in a row can be hidden (never deleted).
+const HIDE_FAIL_KEY = 'crumbelton_hide_failing';   // per browser
+const FAIL_FORGET = 7 * 864e5;                     // then it gets another chance
+const LOAD_GUESS = 4000;                           // a channel nobody has opened yet
+let speedSnap = null;   // the figures the list was last ordered by: rows don't jump while you surf, only when a list opens
+function speedFigures() { return speedSnap || (speedSnap = Object.assign({}, state.health || {})); }
+function playingCopyOf(ch) { return ch.copies ? ch.copies.find(v => v._key === ch._copy) || ch.copies[0] : ch; }
+function secs(ms) { return Math.max(1, Math.round(ms / 1000)); }
+/** { text, tip, kind: quick | slow | none } or null when nobody has opened it */
+function loadTimeOf(ch) {
+  const h = healthOf(playingCopyOf(ch));
+  if (!h) return null;
+  if (h.noLoadRow) return { kind: 'none', text: 'didn’t load', tip: h.noLoadRow > 1 ? `No picture the last ${h.noLoadRow} times` : 'No picture last time; it may work now' };
+  if (!h.loads) return null;
+  const a = secs(h.loadMin), b = secs(h.loadMax), kind = h.loadMs >= 10000 ? 'slow' : 'quick';
+  if (h.loads === 1) return h.gaveUp ? { kind, text: `${b}+ s`, tip: `Still loading after ${b} seconds last time` }
+    : { kind, text: `${b} s`, tip: `Took ${b} seconds to load the one time it was opened` };
+  return { kind, text: `${b - a <= 1 ? '~' + b : a + '–' + b} s`, tip: `The last ${h.loads} times it took ${a === b ? b : a + ' to ' + b} seconds to load` };
+}
+function rowEpgHtml(ch) {
+  const h = epgHtml(ch), s = loadTimeOf(ch);
+  if (!s) return h;
+  const tag = `<span class="ch-load l-${s.kind}" title="${esc(s.tip)}">${s.kind === 'none' ? '' : ic('recent')}${s.text}</span>`;
+  return h ? h.replace(/<\/span>$/, tag + '</span>') : `<span class="ep-prog">${tag}</span>`;
+}
+function refreshSpeedRow(ch) {
+  const el = ch && document.querySelector(`#channel-list .channel-item[data-idx="${ch.idx}"] .channel-epg:not(.hit)`);
+  if (el) el.innerHTML = rowEpgHtml(ch);
+}
+/** For "Fastest first": the usual load time, leaning on a middling guess until it has been opened a few times */
+function loadRank(ch) {
+  const h = speedFigures()[healthKeyOf(playingCopyOf(ch))];
+  if (h && h.noLoadRow) return 1e6 * h.noLoadRow;
+  if (!h || !h.loads) return LOAD_GUESS;
+  return (h.loadMs * h.loads + LOAD_GUESS * 2) / (h.loads + 2);
+}
+/** Didn't load twice in a row, every copy of it, within the last week */
+function keepsFailing(ch) {
+  const f = speedFigures();
+  return (ch.copies || [ch]).every(c => { const h = f[healthKeyOf(c)]; return !!h && h.noLoadRow >= 2 && Date.now() - h.last < FAIL_FORGET; });
+}
+function hideFailing() { return lsGet(HIDE_FAIL_KEY, false) === true; }
+/** Your own lists always show everything; so do searches and event categories */
+function mayHideFailing(cat) { return hideFailing() && !['favs', 'recent', 'live', 'home'].includes(cat) && !isListCat(cat) && !state.eventGroups.has(cat); }
+function redrawLists() {
+  applyFilter(true);
+  if (document.getElementById('guide').classList.contains('open')) renderGuideGrid(false, true);
+}
+function updateHideFailingUi() {
+  const o = document.getElementById('hide-failing-opt'), on = hideFailing();
+  if (o) { o.classList.toggle('active', on); o.setAttribute('aria-checked', String(on)); }
+}
+function toggleHideFailing() {
+  lsSet(HIDE_FAIL_KEY, !hideFailing());
+  state.showFailing = false;
+  speedSnap = null;
+  updateHideFailingUi();
+  redrawLists();
+}
+function toggleShowFailing() { state.showFailing = !state.showFailing; redrawLists(); }
+function failFootHtml() {
+  const n = state.failHidden || 0;
+  if (!n) return '';
+  const w = `${n} channel${n === 1 ? '' : 's'}`;
+  return `<div class="search-hint fail-foot">${state.showFailing ? `Showing ${w} that didn’t load` : `${w} that didn’t load ${n === 1 ? 'is' : 'are'} hidden`} · <a data-click="toggleShowFailing()">${state.showFailing ? 'hide' : 'show'} ${n === 1 ? 'it' : 'them'}</a></div>`;
+}
+/** While a channel loads: the seconds so far, and what to expect */
+function loadingLine() {
+  const el = document.getElementById('playing-meta');
+  if (!sitting || sitting.firstAt || !state.current || state.retry || !/^Connecting/.test(el.textContent)) return;
+  const n = Math.floor((Date.now() - sitting.t0) / 1000), h = healthOf(sitting.copy);
+  let expect = '';
+  if (h && h.noLoadRow) expect = 'didn’t load last time';
+  else if (h && h.loads === 1) expect = `${h.gaveUp ? 'over ' : ''}${secs(h.loadMax)} s last time`;
+  else if (h && h.loads) { const a = secs(h.loadMin), b = secs(h.loadMax); expect = `usually ${b - a <= 1 ? 'about ' + b : a + '–' + b} s`; }
+  el.textContent = `Connecting…${n ? ` ${n} s` : ''}${expect ? ` (${expect})` : ''}`;
+}
+setInterval(loadingLine, 1000);
 
 // ── Settings → Channel health ──
 function renderSetHealth() {

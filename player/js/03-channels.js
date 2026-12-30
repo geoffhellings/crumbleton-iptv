@@ -504,6 +504,7 @@ function selectCategory(cat) {
   const si = document.getElementById('search-input');
   if (si.value.trim() && (state.searchAll || state.currentCat === 'all') && cat !== state.currentCat) si.value = '';
   state.currentCat = cat;
+  state.showFailing = false;
   state.searchAll = true;   // typing searches every category; the Category button narrows it to this one
   saveLast();
   renderCategories();
@@ -615,6 +616,7 @@ function onSearchInput(now) {
 }
 
 function applyFilter(keepScroll) {
+  if (!keepScroll) speedSnap = null;   // a list just opened: order it by the newest load times
   const q = normalize(document.getElementById('search-input').value);
   document.getElementById('search-clear').hidden = !q;
   const cat = state.currentCat;
@@ -649,6 +651,13 @@ function applyFilter(keepScroll) {
   // Hidden channels leave every list; a search still finds them (marked "hidden"), so none is lost
   const hiddenCh = getHiddenCh();
   if (hiddenCh.size && !q) base = base.filter(c => !hiddenCh.has(chKey(c)));
+  // Channels that didn't load twice in a row, when this screen hides them (the footer brings them back)
+  state.failHidden = 0;
+  if (!q && mayHideFailing(cat)) {
+    const works = base.filter(c => c === state.current || !keepsFailing(c));
+    state.failHidden = base.length - works.length;
+    if (!state.showFailing) base = works;
+  }
   const sortedBy = chSortFor(global ? 'all' : cat);
   if (!global && state.eventGroups.has(cat)) base = sortEvents(base);
   else if (sortedBy !== 'provider') base = sortChannelList(base, sortedBy);
@@ -686,7 +695,7 @@ function applyFilter(keepScroll) {
   if (shownHits) hint = `${shownHits.toLocaleString()} found by shows in the guide` + (hint ? ' · ' + hint : '');
   if (!q && !global && state.eventGroups.has(cat)) hint = hint || 'Events: live first, then upcoming, ended last';
   if (!q && cat === 'live') hint = hint || 'Every live event from all sports categories · latest start first';
-  if (!q && sortedBy !== 'provider' && !isSimple()) hint = hint || (sortedBy === 'watched' ? 'Most watched first' : 'A → Z') + ' · <a data-click="toggleChSort()">change</a>';
+  if (!q && sortedBy !== 'provider' && !isSimple()) hint = hint || ({ watched: 'Most watched first', fastest: 'Fastest to load first' }[sortedBy] || 'A → Z') + ' · <a data-click="toggleChSort()">change</a>';
   if (!q && base.length > 500 && isSimple()) hint = `Showing 500 of ${base.length.toLocaleString()} channels · type in Search to find one`;
   if (wideHint) hint = wideHint;
   const list = document.getElementById('channel-list');
@@ -714,7 +723,7 @@ setInterval(() => {
   if (document.hidden) return;
   document.querySelectorAll('#channel-list .channel-epg:not(.hit)').forEach(el => {
     const ch = state.channels[Number(el.closest('.channel-item').dataset.idx)];
-    if (ch) { const h = epgHtml(ch); if (el.innerHTML !== h) el.innerHTML = h; }
+    if (ch) { const h = rowEpgHtml(ch); if (el.innerHTML !== h) el.innerHTML = h; }
   });
 }, 60000);
 function syncVolIcon(muted) {
@@ -741,7 +750,7 @@ function renderChannels(channels, hint) {
     if (!searching && state.currentCat === 'recent') { icon = 'recent'; text = 'Channels you watch show up here.'; }
     if (!searching && state.currentCat === 'live') { icon = 'live'; text = 'No live events right now.'; }
     if (!searching && isListCat(state.currentCat)) { icon = 'list'; text = 'This list is empty.<br>Point at a channel and click the list button to add it.'; }
-    el.innerHTML = hintHtml + `<div class="empty-state"><div class="empty-icon">${ic(icon)}</div><div class="empty-text">${text}</div></div>`;
+    el.innerHTML = hintHtml + `<div class="empty-state"><div class="empty-icon">${ic(icon)}</div><div class="empty-text">${text}</div></div>` + failFootHtml();
     return;
   }
   const favMode = state.currentCat === 'favs' && !searching;
@@ -749,7 +758,7 @@ function renderChannels(channels, hint) {
   el.innerHTML = hintHtml + channels.slice(0, 500).map((ch, i) => {
     const isFav = favs.has(chKey(ch));
     const hit = state.showHits && state.showHits.has(ch);
-    const guide = hit ? esc(showHitLine(ch)) : epgHtml(ch);
+    const guide = hit ? esc(showHitLine(ch)) : rowEpgHtml(ch);
     const ev = ch._ev ? eventStatus(ch) : null;
     const empty = !ch._ev && isEmptySlot(ch);
     const dead = isDead(ch);
@@ -795,7 +804,7 @@ function renderChannels(channels, hint) {
         </span>
       </div>
     </div>`;
-  }).join('');
+  }).join('') + failFootHtml();
 }
 
 function markActiveRow() {

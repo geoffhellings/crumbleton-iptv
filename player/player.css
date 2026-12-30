@@ -2635,3 +2635,14 @@ body.no-manage .m3u-file-row { display: none !important; }
    z-index 30 (Home's small picture at 31), so a top bar at 10 had its open menus drawn underneath them. 50 keeps it under
    the modals (60) and the body-level pop-ups (channel menu 80, tips 90). ── */
 .topbar { position: relative; z-index: 50; }
+
+/* ── v49: load times in the channel list (from channel health), and the line for channels that didn't load ── */
+.ch-load { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ch-load .ic { width: 11px; height: 11px; }
+.ep-prog:has(.ch-load) { flex-wrap: wrap; row-gap: 2px; }   /* a very narrow column: under the bar, never cut off */
+.ep-prog:has(.ch-load) .ep-bar { flex-basis: 24px; flex-grow: 1; min-width: 24px; }
+.ch-load.l-slow { color: #f5c46b; }
+.ch-load.l-none { color: #ff8a80; }
+body.simple .ch-load:not(.l-none) { display: none; }
+.fail-foot { border-top: 1px solid var(--border); }
+#hide-failing-opt + .ch-nums-opt { border-top: 0; }

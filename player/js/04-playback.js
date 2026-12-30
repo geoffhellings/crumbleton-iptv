@@ -308,7 +308,8 @@ function playChannel(idx, opts = {}) {
   document.getElementById('playing-name').textContent = chParts(ch).name;
   updateCopyBtn(ch);
   document.getElementById('player-main').classList.add('playing');
-  document.getElementById('playing-meta').textContent = isRetry ? `Reconnecting (${state.retry}/3)...` : 'Connecting...';
+  document.getElementById('playing-meta').textContent = isRetry ? `Reconnecting (${state.retry}/3)...` : 'Connecting…';
+  if (!isRetry) loadingLine();
   document.getElementById('prev-name').textContent = shortName(ch.name);
   document.getElementById('prev-name').title = ch.name;
   const pl = document.getElementById('prev-logo');
@@ -411,6 +412,7 @@ function scheduleRetry(ch, why) {
 }
 const SERVER_WAIT_MS = 5 * 60e3;
 function waitForServer(ch, why, since = Date.now()) {
+  sittingHeldUp(LOST);
   const token = state.playToken;
   setStreamStatus('warn', 'Waiting for the server');
   document.getElementById('playing-meta').textContent = `${why} · waiting for it to come back…`;
@@ -432,6 +434,7 @@ function stoppedByAdmin(ch) {
   toast(`${ch.name} was stopped by an admin. Pick it again to keep watching.`, 7000);
 }
 function retryNow(ch, why) {
+  sittingHeldUp(why);
   const n = state.retry + 1;
   // A merged channel (ONE ROW PER CHANNEL): when this copy has failed for good, or keeps freezing,
   // play the next copy instead. Never for the stream limit: every copy uses the same account.
@@ -440,7 +443,7 @@ function retryNow(ch, why) {
     if ((n > 3 || freezes >= 3) && switchCopy(ch, why)) return;
   }
   if (n > 3) {
-    sittingEnd(notChannelsFault(why) ? 'skip' : 'failed');
+    sittingEnd(NO_DATA.test(why) ? 'nodata' : notChannelsFault(why) ? 'skip' : 'failed');
     teardownPlayers();
     showSpinner(false);
     setStreamStatus('error', 'Error');

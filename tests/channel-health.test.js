@@ -57,6 +57,28 @@ test('a clean copy scores 100; failures and trouble lower it; recent sittings co
   assert.equal(h.summary(KEY2).score, 50);
 });
 
+test('load times: the newest five; giving up while it loads counts as a wait, not a failure; no picture times in a row', () => {
+  const dir = tempDataDir();
+  const h = createHealth({ dataDir: dir, writePrivate: (f, t) => fs.writeFileSync(f, t) });
+  const K1 = 'tv.example/1', K2 = 'tv.example/2', K3 = 'tv.example/3';
+  const at = ms => ({ startMs: ms, watchedSecs: 60 });
+  for (const ms of [19000, 2000, 3000, 14000, 2500, 4000]) h.note(K1, at(ms), 's');
+  let x = h.summary(K1);
+  assert.deepEqual([x.loads, x.loadMin, x.loadMs, x.loadMax, x.noLoadRow, x.gaveUp], [5, 2000, 3000, 14000, 0, false], 'the oldest (19 s) no longer counts');
+  // left too soon: nothing learned; left after 9 s: a wait of at least 9 s that doesn't touch the score
+  assert.equal(h.note(K2, { gaveUpMs: 7999 }, 's').code, 400);
+  assert.equal(h.note(K2, { gaveUpMs: 'x' }, 's').code, 400);
+  x = h.note(K2, { gaveUpMs: 9000 }, 's').health;
+  assert.deepEqual([x.loads, x.loadMs, x.gaveUp, x.noLoadRow, x.fails, x.score], [1, 9000, true, 0, 0, 75]);
+  x = h.note(K2, at(2000), 's').health;
+  assert.deepEqual([x.score, x.gaveUp, x.sittings], [100, false, 2]);
+  // no picture: a failure, or 20 s and more of nothing; a picture ends the run; failing after it played isn't "didn't load"
+  assert.equal(h.note(K3, { failed: true }, 's').health.noLoadRow, 1);
+  assert.equal(h.note(K3, { gaveUpMs: 60000 }, 's').health.noLoadRow, 2);
+  assert.equal(h.note(K3, { failed: true, startMs: 3000, watchedSecs: 40 }, 's').health.noLoadRow, 0);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('bounded: sittings per channel, channels in all, 30 days; saved privately and read back', () => {
   const { h, dir, at, now, writes } = unit();
   const t0 = now();

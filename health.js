@@ -12,6 +12,9 @@ const path = require('path');
 const crypto = require('crypto');
 
 const MAX_KEYS = 2000, MAX_SITTINGS = 20, MAX_AGE = 30 * 864e5, HALF_LIFE = 7 * 864e5;
+const NEUTRAL = 75;               // no score yet (the player's HEALTH_NEUTRAL)
+const GAVE_UP_MS = 8000;          // leaving sooner without a picture says nothing about the channel
+const NO_LOAD_MS = 20000;         // no picture for this long: it didn't load
 const PER_SCREEN = 60, PER_SCREEN_MS = 10 * 60e3;   // reports one screen may send in 10 minutes
 // host[:port]/[type/]id, as keyOfUrl makes it; or h:<32 hex>
 const KEY_RE = /^(h:[0-9a-f]{32}|(\[[0-9a-f:.]{2,60}\]|[a-z0-9.-]{1,100})(:\d{1,5})?\/([a-z]{1,12}\/)?\d{1,12})$/i;
@@ -26,7 +29,7 @@ function createHealth(o) {
   const file = path.join(o.dataDir, 'channel-health.json');
   const now = o.now || Date.now;
   const logErr = o.logErr || (() => {});
-  /** @type {Map<string, Array<{t:number,w:number,s:number|null,st:number,rc:number,f:0|1,h:number,k:number,by:string}>>} */
+  /** @type {Map<string, Array<{t:number,w:number,s:number|null,st:number,rc:number,f:0|1,h:number,k:number,by:string,g?:number}>>} */
   const byKey = new Map();
   const sent = new Map();   // screen tag → report times
   let saveTimer = null;
@@ -73,10 +76,12 @@ function createHealth(o) {
     const failed = d.failed === true;
     const startMs = d.startMs == null ? null : num(d.startMs, 120000);
     const watched = num(d.watchedSecs, 86400);
-    if (!failed && startMs == null) return { error: 'Nothing to note: no picture and no failure', code: 400 };
+    // Left before any picture came: how long that screen waited (a slow start, not a failure)
+    const gaveUp = !failed && startMs == null ? num(d.gaveUpMs, 120000) : 0;
+    if (!failed && startMs == null && gaveUp < GAVE_UP_MS) return { error: 'Nothing to note: no picture and no failure', code: 400 };
     const list = byKey.get(key) || [];
     list.push({ t, w: watched, s: startMs, st: num(d.stalls, 999), rc: num(d.reconnects, 99), f: failed ? 1 : 0,
-                h: num(d.height, 4320), k: num(d.kbps, 200000), by: tag });
+                h: num(d.height, 4320), k: num(d.kbps, 200000), by: tag, ...(gaveUp ? { g: gaveUp } : {}) });
     byKey.delete(key);                       // newest last: the oldest-updated go first when over MAX_KEYS
     byKey.set(key, list.slice(-MAX_SITTINGS));
     prune();
@@ -93,6 +98,7 @@ function createHealth(o) {
     const screens = new Set(), troubled = new Set(), starts = [], heights = [];
     let lastFail = 0;
     for (const x of list) {
+      if (x.g) { screens.add(x.by); continue; }   // left while it was still loading: counts for the load time below, not the score
       const w = Math.pow(0.5, Math.max(0, t - x.t) / HALF_LIFE);
       wAll += w;
       if (x.f) { wFail += w; lastFail = Math.max(lastFail, x.t); }
@@ -106,17 +112,29 @@ function createHealth(o) {
     const failRate = wAll ? wFail / wAll : 0;
     const perHour = hours ? trouble / hours : 0;
     starts.sort((a, b) => a - b);
+    // Load time: the newest five waits (a wait someone gave up on counts as at least that long)
+    const waits = list.filter(x => x.s != null || x.g).slice(-5).map(x => x.s != null ? x.s : x.g).sort((a, b) => a - b);
+    const noLoad = x => x.s == null && (x.f || x.g >= NO_LOAD_MS);
+    let noLoadRow = 0;
+    for (let i = list.length - 1; i >= 0 && noLoad(list[i]); i--) noLoadRow++;
+    const newest = list[list.length - 1];
     return {
       sittings: list.length,
       fails: list.filter(x => x.f).length,
-      score: Math.round(100 * (1 - failRate) ** 2 / (1 + perHour / 4)),
+      score: wAll ? Math.round(100 * (1 - failRate) ** 2 / (1 + perHour / 4)) : NEUTRAL,
       troublePerHour: Math.round(perHour * 10) / 10,
       startMs: starts.length ? starts[Math.floor(starts.length / 2)] : null,
       height: heights.length ? Math.max(...heights) : 0,
       screens: screens.size,
       troubledScreens: troubled.size,
       lastFail: lastFail || null,
-      last: list[list.length - 1].t,
+      last: newest.t,
+      loads: waits.length,
+      loadMs: waits.length ? waits[Math.floor(waits.length / 2)] : null,
+      loadMin: waits.length ? waits[0] : null,
+      loadMax: waits.length ? waits[waits.length - 1] : null,
+      gaveUp: !!newest.g,          // the last one was left while still loading
+      noLoadRow,                   // times in a row, up to now, that no picture came
     };
   }
 

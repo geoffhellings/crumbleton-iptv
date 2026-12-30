@@ -38,12 +38,12 @@ function favDragEnd() {
 // ═════════ HIDDEN CHANNELS & CHANNEL ORDER ═════════
 // Hidden channels (crumbelton_hidden_ch): channel keys, kept per person and synced. They leave every list and the
 // guide; a search still finds them, marked "hidden". Settings → Your channels lists them to show again.
-// Channel order (crumbelton_ch_sort, this browser): provider order, most watched, or A → Z. It applies to Home,
+// Channel order (crumbelton_ch_sort, this browser): provider order, most watched, fastest to load, or A → Z. It applies to Home,
 // All, categories and searches; Favourites keep the order you drag them into, Recent stays newest first, and
 // event categories keep live → upcoming → ended.
 // Most watched (crumbelton_ch_plays, per person, synced): { channel key: { n, t } }, bumped after 2 minutes of
 // play with the category count (countCatPlayLater), halving every 30 days like the category scores.
-const CH_SORTS = { provider: 'Provider order', watched: 'Most watched', az: 'A → Z' };
+const CH_SORTS = { provider: 'Provider order', watched: 'Most watched', fastest: 'Fastest to load', az: 'A → Z' };
 const CH_PLAYS_KEEP = 300;
 function getHiddenCh() {
   const v = lsGet(K.hiddenCh, []);
@@ -99,6 +99,10 @@ function sortChannelList(list, how) {
     const score = new Map(list.map(c => [c, catScore(plays[chKey(c)], now)]));
     return [...list].sort((a, b) => score.get(b) - score.get(a));   // stable: provider order among equals
   }
+  if (how === 'fastest') {
+    const rank = new Map(list.map(c => [c, loadRank(c)]));
+    return [...list].sort((a, b) => rank.get(a) - rank.get(b));   // stable, as above
+  }
   return list;
 }
 function toggleChSort() {
@@ -118,6 +122,7 @@ function setChSort(v) {
   if (document.getElementById('guide').classList.contains('open')) renderGuideGrid(true, true);
 }
 function updateChSortUi() {
+  updateHideFailingUi();
   const v = getChSort();
   document.querySelectorAll('#ch-sort-dd .sort-option').forEach(o => o.classList.toggle('active', o.dataset.chsort === v));
   const g = document.getElementById('g-sort');

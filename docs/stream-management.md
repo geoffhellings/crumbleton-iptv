@@ -12,7 +12,9 @@ After you watch a channel, the player tells the proxy how it went: how long the 
 whether it failed, the picture size and bitrate, and how long it played. Only the channel's id goes with it (the
 provider's host and stream number, or a scrambled form of any other link), never a link or a login. Nothing is
 tested in the background: only what people actually watch counts. A full stream limit, a screen waiting for a free
-stream, an admin Stop or a kid profile's refusal don't count against a channel.
+stream, an admin Stop or a kid profile's refusal don't count against a channel. Leaving while a channel is still loading
+counts as a slow start after 8 seconds and as "didn't load" after 20; sooner than that says nothing. These figures also
+give the load times in the channel list (see [Channels and guide](channels-and-guide.md)).
 
 - **Settings → Channel health** lists the channels that have been watched, worst first: *Good*, *Some trouble* or
   *Unreliable* with a score out of 100, how many times it was watched and failed, and the usual time to picture.
