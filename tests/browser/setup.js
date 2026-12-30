@@ -27,7 +27,7 @@ async function start() {
   }
   // Sign in with the PIN form and connect to the fake M3U playlist, like a person would.
   // problems collects uncaught page errors and content-policy violations from every page.
-  env.openPlayer = async (contextOpts = {}, { saveAs, playlist = 'browser.m3u', first = 'KMGH ABC' } = {}) => {
+  env.openPlayer = async (contextOpts = {}, { saveAs, saved, playlist = 'browser.m3u', first = 'KMGH ABC' } = {}) => {
     const ctx = await env.browser.newContext(contextOpts);
     const page = await ctx.newPage();
     page.on('pageerror', e => env.problems.push(`page error: ${e.message}`));
@@ -44,6 +44,19 @@ async function start() {
     // The guide opens with video by default; most tests were written for the full guide (the guide-with-video test clears this)
     await page.evaluate(() => { localStorage.setItem('crumbelton_guide_view', '"full"'); localStorage.setItem('crumbelton_more_cats', 'true'); });
     // (and "More categories" open, since the older tests click All Channels and provider categories)
+    // saved: an earlier test saved a login, so the page connects by itself; filling in the form would race that
+    if (saved) {
+      // (the other browser sends the login to the proxy a moment after saving it: wait for it, then load the page)
+      let there = false;
+      for (let i = 0; i < 100 && !there; i++) {
+        there = await page.evaluate(async () => /"crumbelton_profiles"/.test(await (await fetch('/settings')).text()));
+        if (!there) await page.waitForTimeout(100);
+      }
+      if (!there) throw new Error('no saved login reached the proxy');
+      await page.goto(`${env.px.base}/player`);
+      await page.waitForSelector(`.channel-item .channel-name:has-text("${first}")`, { timeout: 15000 });
+      return { ctx, page };
+    }
     await page.click('.login-tab:has-text("M3U URL")');
     await page.fill('#m3u-url', `${env.prov.base}/${playlist}`);
     if (saveAs) {

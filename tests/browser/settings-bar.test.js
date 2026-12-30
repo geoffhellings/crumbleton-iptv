@@ -91,7 +91,7 @@ test('Playback: buffer size, layout, guide with video, channel numbers', async (
 // A plain viewer (no manage) in Simple view can still reach the Settings page (owner, 2026-12-29); the service-only
 // sections (TV service, Administration, Plex tuner) stay out, as they already are for a viewer in the full view.
 test('a viewer in Simple view can open Settings, without the service-only sections', async () => {
-  const { ctx: vctx, page: vp } = await env.openPlayer();   // no saveAs → this browser does not manage the service
+  const { ctx: vctx, page: vp } = await env.openPlayer({}, { saved: true });   // not unlocked → this browser does not manage the service
   try {
     await vp.evaluate(() => { localStorage.setItem('crumbelton_simple', 'true'); applySimple(); });
     assert.equal(await vp.evaluate(() => document.body.classList.contains('simple') && document.body.classList.contains('no-manage')),
