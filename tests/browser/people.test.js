@@ -88,8 +88,12 @@ test('Alex adds Robin; Robin has her own favourites and no admin settings', asyn
 
 test('back to Alex needs his PIN; his favourites are his', async () => {
   await menu('Switch profile');
-  await page.click('.who-p:has-text("Alex")');
-  await page.locator('#who-pin-in').waitFor();
+  // picked in the same instant the screen opens: its late focus on a face must leave the PIN field alone
+  await js(() => { document.querySelector('#who-back').click(); });
+  await js(() => { [...document.querySelectorAll('#acct-menu button')].find(b => /Switch profile/.test(b.textContent)).click();
+    pickPerson(ppl.list.find(p => p.name === 'Alex').id); });
+  await page.waitForTimeout(150);
+  assert.equal(await js(() => document.activeElement.id), 'who-pin-in');
   await page.fill('#who-pin-in', '0000');
   await page.press('#who-pin-in', 'Enter');
   await page.waitForFunction(() => /Wrong PIN/.test(document.getElementById('who-err').textContent));

@@ -227,7 +227,10 @@ function showWho() {
   document.getElementById('who-pin').hidden = true;
   document.getElementById('who-err').textContent = '';
   document.getElementById('who-back').hidden = !(ppl.me && document.body.dataset.started);
-  setTimeout(() => { const b = el.querySelector('.who-p.cur') || el.querySelector('.who-p'); if (b) b.focus(); }, 30);
+  setTimeout(() => {
+    if (!document.getElementById('who-pin').hidden) return;   // already typing a PIN: Enter must not press a face
+    const b = el.querySelector('.who-p.cur') || el.querySelector('.who-p'); if (b) b.focus();
+  }, 30);
 }
 function hideWho() {
   if (!ppl.me) return;
